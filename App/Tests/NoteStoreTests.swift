@@ -51,7 +51,7 @@ final class NoteStoreTests: XCTestCase {
         try store.save([note], script: "abc")
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: store.fileURL(script: "abc"))) as? [String: Any])
         let saved = try XCTUnwrap((json["notes"] as? [[String: Any]])?.first)
-        XCTAssertEqual(Set(saved.keys), ["type", "script", "id", "s", "e", "color", "quote", "note", "page", "created"])
+        XCTAssertEqual(Set(saved.keys), ["type", "script", "id", "s", "e", "color", "quote", "note", "page", "created", "tags"])
         XCTAssertEqual(saved["type"] as? String, "ann")
         XCTAssertEqual(saved["color"] as? String, "green")
         XCTAssertEqual((saved["s"] as? [String: Int])?["l"], line("Marco sits."))
