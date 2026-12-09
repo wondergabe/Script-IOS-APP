@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # One macOS job: private repos bill macOS minutes at 10x, so the two suites share a machine.
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: xcodebuild -version && swift --version
+
+      - name: ScriptCore tests
+        run: swift test --package-path Packages/ScriptCore
+
+      - name: Install XcodeGen
+        if: success() || failure()
+        run: brew install xcodegen
+
+      - name: App tests (iPad simulator)
+        # Runs even when ScriptCore fails, so one push shows the state of both suites.
+        if: success() || failure()
+        run: ci/app-tests.sh
+
+      - name: Keep the test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AppTests.xcresult
+          path: build/AppTests.xcresult
+          retention-days: 7

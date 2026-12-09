@@ -1,0 +1,76 @@
+# XcodeGen spec. The .xcodeproj is generated from this file and not committed:
+#   xcodegen generate
+name: ScriptStudy
+options:
+  bundleIdPrefix: com.wondergabe
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+packages:
+  ScriptCore:
+    path: Packages/ScriptCore
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # Simulator builds sign ad hoc, which the Keychain tests need. Device and TestFlight builds pass
+    # CODE_SIGN_STYLE=Automatic and DEVELOPMENT_TEAM on the command line (see .github/workflows/testflight.yml).
+    CODE_SIGN_STYLE: Manual
+    "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+
+targets:
+  ScriptStudy:
+    type: application
+    platform: iOS
+    sources:
+      - App/Sources
+      - App/Resources
+    dependencies:
+      - package: ScriptCore
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Script Study
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.wondergabe.scriptstudy
+        TARGETED_DEVICE_FAMILY: "2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  ScriptStudyTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - App/Tests
+    dependencies:
+      - target: ScriptStudy
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.wondergabe.scriptstudy.tests
+        TARGETED_DEVICE_FAMILY: "2"
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  ScriptStudy:
+    build:
+      targets:
+        ScriptStudy: all
+    test:
+      targets:
+        - ScriptStudyTests
+      gatherCoverageData: true

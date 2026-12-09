@@ -1,0 +1,58 @@
+# Plan
+
+Why native: an iPad web page can't receive the Apple Pencil double-tap (it's exposed only through
+`UIPencilInteraction`), and PencilKit's ink beats anything a canvas element can do. The web app stays the reference
+for behaviour. This app catches up to it, then goes past it.
+
+## Phase 0: groundwork (this commit set)
+
+- [x] `ScriptCore` package: Fountain and Final Draft import, page layout, scenes, cast, search, table-read parts,
+      Fountain and FDX export, prompt text. Ported from the web app, with its unit tests ported alongside.
+- [x] iPad app shell: open a script from Files and read it as real pages (Letter, Courier 12, 54 lines).
+- [x] Pencil ink on every page: pen, highlighter, eraser. **Double-tap follows the setting in Settings › Apple Pencil**
+      (switch to eraser and back, or switch to the previous tool). Finger scrolls; a toggle lets a finger draw.
+- [x] Settings: paste an Anthropic API key, which is saved to the Keychain, can be tested, and can be removed.
+- [x] Claude client for API version 2026-10-21, with request building and reply parsing under test.
+- [x] CI on macOS runners (both suites, every push). The TestFlight workflow is ready but needs the secrets below.
+
+## TestFlight: one-time setup (Gabe)
+
+1. App Store Connect › Apps › **+** › New App: iOS, name "Script Study", bundle ID `com.wondergabe.scriptstudy`
+   (register it under Certificates, IDs & Profiles first if it isn't offered), SKU of your choice.
+2. App Store Connect › Users and Access › Integrations › **App Store Connect API** › generate a key with
+   **App Manager** access. Download the `.p8` (it downloads once). Note the Key ID and Issuer ID.
+3. Find your Team ID in the Apple Developer portal under Membership details.
+4. GitHub › this repo › Settings › Secrets and variables › Actions › add:
+   `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, and `ASC_KEY_P8` (paste the whole `.p8` file, including the
+   BEGIN and END lines).
+5. Actions › TestFlight › Run workflow. When it finishes, the build appears in TestFlight after Apple's processing
+   (usually 5–30 minutes). Install it on the iPad with the TestFlight app.
+
+The workflow is unverified until the first run with real secrets. Signing is the part most likely to need a fix.
+
+## Phase 1: reach parity for reading (next)
+
+- PDF scripts: port `SCRIPT.build` (positioned text → lines) onto PDFKit's text positions. This is the most-used
+  input and the biggest gap today.
+- Ink and notes persist per script (file per script in Application Support, keyed like the web app's `fp`).
+- Scene list, Characters view, and search, using the ScriptCore functions that are already tested.
+- Table read with `AVSpeechSynthesizer`: one voice per character, with the narrator for action.
+
+## Phase 2: the writing editor
+
+- Screenplay editor (TextKit 2): element types, Enter and Tab rules, autocomplete for cues and headings, undo.
+- Live stats, target length, and Claude scene notes as you write (the web app's DRAFT_MENTOR and SCENE NOTES prompts).
+- Export to Fountain, FDX and PDF through the share sheet.
+
+## Phase 3: carry over from the web app
+
+- Import annotations, chat and tags from the web app (export JSON there, import here), then decide whether the two
+  apps should sync.
+
+## Not yet (known gaps)
+
+- Ink is kept in memory only; it's lost when the reader closes. Phase 1 fixes this.
+- PDFs show a clear "not yet" message.
+- Not checked on a device yet: Pencil-only drawing with finger scrolling inside the scaled pages, and double-tap with
+  a real Pencil. Both are in the first TestFlight checklist.
+- Claude features beyond "Test the key" aren't wired into screens yet.
