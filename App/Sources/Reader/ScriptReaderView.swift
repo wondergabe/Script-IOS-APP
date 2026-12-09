@@ -8,7 +8,8 @@ struct ScriptReaderView: View {
 
     @State private var tools = InkToolState.start
     @State private var ink: [Int: PKDrawing] = [:]
-    @AppStorage("fingerDraws") private var fingerDraws = false
+    // In memory on purpose: UserDefaults is a "required reason" API that App Store Connect rejects without a privacy manifest.
+    @State private var fingerDraws = false
 
     private var pages: [ScriptPage] { ScriptPage.split(document.lines) }
 
