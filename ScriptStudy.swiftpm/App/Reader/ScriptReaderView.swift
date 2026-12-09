@@ -16,7 +16,8 @@ struct ScriptReaderView: View {
     // In memory on purpose: UserDefaults is a "required reason" API that App Store Connect rejects without a privacy manifest.
     @State private var fingerDraws = false
     @State private var notes: [ScriptNote] = []
-    @State private var noteMode = false
+    @State private var pen = PenColor.red
+    @Environment(\.undoManager) private var undoManager
     @State private var editing: EditingNote?
     @State private var showingNotes = false
     @State private var scrollTarget: Int?
@@ -31,8 +32,8 @@ struct ScriptReaderView: View {
                 ScrollView {
                     LazyVStack(spacing: 24) {
                         ForEach(pages) { page in
-                            PageView(page: page, drawing: binding(for: page.number), tool: tools.current, fingerDraws: fingerDraws,
-                                     notes: notesByLine, noteMode: noteMode, onTapLine: tapLine)
+                            PageView(page: page, drawing: binding(for: page.number), tool: tools.current, pen: pen, fingerDraws: fingerDraws,
+                                     notes: notesByLine, onTapLine: tapLine)
                                 .scaleEffect(scale, anchor: .topLeading)
                                 .frame(width: ScriptPage.size.width * scale, height: ScriptPage.size.height * scale, alignment: .topLeading)
                                 .id(page.number)
@@ -84,7 +85,7 @@ struct ScriptReaderView: View {
         return out
     }
 
-    /// In note mode, a tap on a line opens its note, or starts one.
+    /// A finger held on a line opens its note, or starts one; the Pencil keeps writing throughout.
     private func tapLine(_ line: Int) {
         if let existing = notesByLine[line] { editing = EditingNote(note: existing, isNew: false); return }
         guard let note = ScriptNote(on: line, in: document, script: inkKey, color: .yellow) else { return }
@@ -141,13 +142,26 @@ struct ScriptReaderView: View {
                 .accessibilityLabel(tool.label)
                 .accessibilityAddTraits(tools.current == tool ? .isSelected : [])
             }
+            Menu {
+                Picker("Pen colour", selection: $pen) {
+                    ForEach(PenColor.allCases) { Label($0.label, systemImage: "circle.fill").tag($0) }
+                }
+            } label: {
+                Image(systemName: "circle.fill")
+                    .foregroundStyle(Color(pen.uiColor))
+                    .overlay(Circle().strokeBorder(.secondary, lineWidth: 1))
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityLabel("Pen colour")
+            .accessibilityValue(pen.label)
+            Button { undoManager?.undo() } label: { Image(systemName: "arrow.uturn.backward").frame(minWidth: 44, minHeight: 44) }
+                .accessibilityLabel("Undo")
+            Button { undoManager?.redo() } label: { Image(systemName: "arrow.uturn.forward").frame(minWidth: 44, minHeight: 44) }
+                .accessibilityLabel("Redo")
             Toggle(isOn: $fingerDraws) { Image(systemName: "hand.draw").frame(minWidth: 44, minHeight: 44) }
                 .toggleStyle(.button)
                 .accessibilityLabel("Draw with finger")
-            Toggle(isOn: $noteMode) { Image(systemName: "highlighter").frame(minWidth: 44, minHeight: 44) }
-                .toggleStyle(.button)
-                .accessibilityLabel("Highlight and note")
-                .accessibilityHint("When on, tap a line to highlight it and write a note. Pencil ink pauses.")
+                .accessibilityHint("When off, a finger scrolls, and holding a finger on a line adds a note.")
             Button { showingNotes = true } label: {
                 Image(systemName: "list.bullet.rectangle").frame(minWidth: 44, minHeight: 44)
             }
@@ -186,13 +200,13 @@ struct ScriptPage: Identifiable {
     }
 }
 
-private struct PageView: View {
+struct PageView: View {
     let page: ScriptPage
     @Binding var drawing: PKDrawing
     let tool: InkTool
+    let pen: PenColor
     let fingerDraws: Bool
     let notes: [Int: ScriptNote]
-    let noteMode: Bool
     let onTapLine: (Int) -> Void
 
     var body: some View {
@@ -220,12 +234,13 @@ private struct PageView: View {
                             }
                         }
                         .overlay(alignment: .leading) {
-                            if let note {
-                                // Not by colour alone: a mark in the margin shows the line has a highlight or note.
-                                Image(systemName: note.text.isEmpty ? "highlighter" : "text.bubble.fill")
-                                    .font(.system(size: 10))
+                            if let note, note.text.isEmpty {
+                                // Not by colour alone: a mark in the margin shows the line is highlighted.
+                                Image(systemName: "highlighter")
+                                    .font(.system(size: 9))
                                     .foregroundStyle(.secondary)
-                                    .offset(x: -22)
+                                    .offset(x: -16)
+                                    .accessibilityHidden(true)
                             }
                         }
                         .accessibilityHidden(line.kind == .blank)
@@ -235,20 +250,75 @@ private struct PageView: View {
             }
             .foregroundStyle(Color.primary)
             .offset(x: ScriptPage.margin.x, y: ScriptPage.margin.y)
-            InkCanvas(drawing: $drawing, tool: tool, fingerDraws: fingerDraws)
+            InkCanvas(drawing: $drawing, tool: tool, pen: pen, fingerDraws: fingerDraws,
+                      onFingerHold: { point in if let line = page.lineIndex(atY: point.y) { onTapLine(line) } })
                 .accessibilityHidden(true)
-                .allowsHitTesting(!noteMode)
-            if noteMode {
-                // The whole page is the target: a tap picks the line under it.
-                Color.clear
-                    .contentShape(Rectangle())
-                    .gesture(SpatialTapGesture().onEnded { tap in
-                        if let line = page.lineIndex(atY: tap.location.y) { onTapLine(line) }
-                    })
-                    .accessibilityHidden(true)
-            }
+            marginNotes
         }
         .frame(width: ScriptPage.size.width, height: ScriptPage.size.height)
+    }
+
+    /// Typed notes written in the left margin beside their lines, the way you'd write them on paper.
+    private var marginNotes: some View {
+        let written = page.lineIndices.enumerated().compactMap { row, index -> (ScriptNote, CGFloat)? in
+            guard let note = notes[index], !note.text.isEmpty else { return nil }
+            return (note, ScriptPage.margin.y + CGFloat(row) * ScriptPage.lineHeight)
+        }
+        let placed = MarginLayout.place(written.map { (id: $0.0.id, lineTop: $0.1, height: MarginLayout.height(of: $0.0.text)) },
+                                        pageBottom: ScriptPage.size.height - 24)
+        return ForEach(placed, id: \.id) { spot in
+            if let note = written.first(where: { $0.0.id == spot.id })?.0 {
+                Button { onTapLine(note.start.line) } label: {
+                    Text(note.text)
+                        .font(.system(size: MarginLayout.fontSize))
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(MarginLayout.maxLines)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 3)
+                        .frame(width: MarginLayout.width, height: spot.height, alignment: .topLeading)
+                        .background(note.color.swatch.opacity(0.18), in: RoundedRectangle(cornerRadius: 3))
+                        .overlay(alignment: .leading) { Rectangle().fill(note.color.swatch).frame(width: 2) }
+                }
+                .buttonStyle(.plain)
+                .offset(x: MarginLayout.left, y: spot.top)
+                .accessibilityLabel("Note on page \(note.page): \(note.text)")
+                .accessibilityHint("Opens the note")
+            }
+        }
+    }
+}
+
+/// Where typed notes go in the left margin: beside their line, pushed down (or up near the page foot) so none overlap.
+enum MarginLayout {
+    static let left: CGFloat = 8
+    static let width: CGFloat = 90
+    static let fontSize: CGFloat = 7
+    static let maxLines = 5
+    private static let lineGap: CGFloat = 8.5
+    private static let charsPerLine = 22
+
+    /// The card height for a note's text, at most `maxLines` lines.
+    static func height(of text: String) -> CGFloat {
+        let lines = min(maxLines, max(1, Int((Double(text.count) / Double(charsPerLine)).rounded(.up))))
+        return CGFloat(lines) * lineGap + 6
+    }
+
+    struct Spot: Equatable { var id: String; var top: CGFloat; var height: CGFloat }
+
+    static func place(_ items: [(id: String, lineTop: CGFloat, height: CGFloat)], pageBottom: CGFloat) -> [Spot] {
+        var spots: [Spot] = []
+        for item in items {
+            let top = max(item.lineTop, (spots.last.map { $0.top + $0.height }) ?? 0)
+            spots.append(Spot(id: item.id, top: top, height: item.height))
+        }
+        // Past the foot of the page: walk back up, lifting each note just enough.
+        var limit = pageBottom
+        for i in spots.indices.reversed() {
+            if spots[i].top + spots[i].height > limit { spots[i].top = max(0, limit - spots[i].height) }
+            limit = spots[i].top
+        }
+        return spots
     }
 }
 

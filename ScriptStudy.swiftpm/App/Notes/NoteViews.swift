@@ -80,7 +80,7 @@ struct NotesList: View {
                     ContentUnavailableView {
                         Label("No notes yet", systemImage: "text.bubble")
                     } description: {
-                        Text("Turn on Notes in the toolbar, then tap a line to highlight it and write a note.")
+                        Text("Hold a finger on any line to highlight it and write a note. The note appears in the margin beside it.")
                     }
                 }
                 ForEach(notes) { note in

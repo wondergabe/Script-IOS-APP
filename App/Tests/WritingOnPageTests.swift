@@ -6,11 +6,18 @@ final class WritingOnPageTests: XCTestCase {
 
     // MARK: pen colours
 
+    /// PencilKit stores ink in sRGB, so compare the colours as light-mode sRGB components.
+    private func rgba(_ c: UIColor) -> [Int] {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        c.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)).getRed(&r, green: &g, blue: &b, alpha: &a)
+        return [r, g, b, a].map { Int(($0 * 255).rounded()) }
+    }
+
     func testPenUsesTheChosenColour() throws {
         for colour in PenColor.allCases {
             let tool = try XCTUnwrap(InkCanvas.pencilKitTool(for: .pen, pen: colour) as? PKInkingTool)
             XCTAssertEqual(tool.inkType, .pen)
-            XCTAssertEqual(tool.color, colour.uiColor, colour.label)
+            XCTAssertEqual(rgba(tool.color), rgba(colour.uiColor), colour.label)
         }
     }
 

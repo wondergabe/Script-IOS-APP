@@ -6,7 +6,10 @@ import SwiftUI
 struct InkCanvas: UIViewRepresentable {
     @Binding var drawing: PKDrawing
     var tool: InkTool
+    var pen: PenColor = .red
     var fingerDraws: Bool
+    /// A finger held on the page (only while a finger scrolls rather than draws), at a point in page coordinates.
+    var onFingerHold: ((CGPoint) -> Void)? = nil
 
     func makeUIView(context: Context) -> PKCanvasView {
         let canvas = PKCanvasView()
@@ -15,6 +18,12 @@ struct InkCanvas: UIViewRepresentable {
         canvas.isScrollEnabled = false
         canvas.drawing = drawing
         canvas.delegate = context.coordinator
+        let hold = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.held(_:)))
+        hold.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        hold.minimumPressDuration = 0.45
+        hold.delegate = context.coordinator
+        canvas.addGestureRecognizer(hold)
+        context.coordinator.hold = hold
         apply(to: canvas)
         return canvas
     }
@@ -23,17 +32,18 @@ struct InkCanvas: UIViewRepresentable {
         context.coordinator.parent = self
         // Saved ink can arrive after the page is on screen; show it rather than drawing over it.
         if canvas.drawing != drawing { canvas.drawing = drawing }
+        context.coordinator.hold?.isEnabled = !fingerDraws && onFingerHold != nil
         apply(to: canvas)
     }
 
     private func apply(to canvas: PKCanvasView) {
-        canvas.tool = Self.pencilKitTool(for: tool)
+        canvas.tool = Self.pencilKitTool(for: tool, pen: pen)
         canvas.drawingPolicy = fingerDraws ? .anyInput : .pencilOnly
     }
 
-    static func pencilKitTool(for tool: InkTool) -> PKTool {
+    static func pencilKitTool(for tool: InkTool, pen: PenColor = .red) -> PKTool {
         switch tool {
-        case .pen: return PKInkingTool(.pen, color: .systemRed, width: 2)
+        case .pen: return PKInkingTool(.pen, color: pen.uiColor, width: 2)
         case .highlighter: return PKInkingTool(.marker, color: .systemYellow, width: 14)
         case .eraser: return PKEraserTool(.vector)
         }
@@ -41,12 +51,31 @@ struct InkCanvas: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
-    final class Coordinator: NSObject, PKCanvasViewDelegate {
+    final class Coordinator: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDelegate {
         var parent: InkCanvas
+        weak var hold: UILongPressGestureRecognizer?
         init(parent: InkCanvas) { self.parent = parent }
+
+        @objc func held(_ gesture: UILongPressGestureRecognizer) {
+            guard gesture.state == .began, let view = gesture.view else { return }
+            parent.onFingerHold?(gesture.location(in: view))
+        }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
             parent.drawing = canvasView.drawing
+        }
+    }
+}
+
+extension PenColor {
+    /// Ink colours. PencilKit lightens dark ink on a dark page by itself, so black stays readable in dark mode.
+    var uiColor: UIColor {
+        switch self {
+        case .black: .black
+        case .red: .systemRed
+        case .blue: .systemBlue
         }
     }
 }

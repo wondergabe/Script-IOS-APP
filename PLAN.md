@@ -48,6 +48,9 @@ The workflow is unverified until the first run with real secrets. Signing is the
 - [x] Notes persist per script the same way (`NoteStore`). In the reader, turn on Highlight and note, tap a line, pick a
       colour and write. Notes use the web app's annotation fields (`ann`, `s`/`e` as `{l,o}`, `quote`, `note`, `color`).
       Split from the web app: a note covers one whole line, not any text selection.
+- [x] Writing on the page: the Pencil always writes (black, red or blue pen, highlighter, eraser, undo and redo). Hold a
+      finger on a line to highlight it and type a note; the note is written in the left margin beside the line, and
+      notes there never overlap. There is no separate note mode to switch into.
 - Scene list, Characters view, and search, using the ScriptCore functions that are already tested.
 - Table read with `AVSpeechSynthesizer`: one voice per character, with the narrator for action.
 
@@ -70,5 +73,6 @@ The workflow is unverified until the first run with real secrets. Signing is the
 - PDFs can be opened only from inside the app (Files picker), not with Files › Share › Open in Script Study.
 - Not checked on a device yet: ink saving and reloading on a real iPad, Pencil-only drawing with finger scrolling inside the scaled pages, and double-tap with
   a real Pencil. Both are in the first TestFlight checklist.
-- Notes and highlights haven't been looked at on screen in light and dark mode, or tried with a Pencil.
+- Not seen on screen yet (light or dark): margin notes, the pen colour menu, finger-hold to add a note. Undo and redo use
+  the window's undo manager, which PencilKit is expected to share; unverified until it runs.
 - Claude features beyond "Test the key" aren't wired into screens yet.
