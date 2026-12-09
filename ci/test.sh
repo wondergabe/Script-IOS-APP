@@ -4,3 +4,4 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 swift test --package-path Packages/ScriptCore
 ci/app-tests.sh
+ci/playground-build.sh

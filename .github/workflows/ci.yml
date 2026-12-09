@@ -33,6 +33,11 @@ jobs:
         if: success() || failure()
         run: ci/app-tests.sh
 
+      - name: Swift Playgrounds project builds
+        # The project Gabe opens in Playgrounds on iPad and uploads to TestFlight from.
+        if: success() || failure()
+        run: ci/playground-build.sh
+
       - name: Keep the test results
         if: failure()
         uses: actions/upload-artifact@v4

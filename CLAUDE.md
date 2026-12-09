@@ -17,7 +17,9 @@ This file is the contract: where it disagrees with a plan, the plan has a bug. P
 | Typecheck | Covered by the builds above; Swift has no separate typecheck step |
 | Lint / format | None yet. Match the surrounding code |
 | CI | `.github/workflows/ci.yml`: runs on push to `main`, on PRs, and manually |
-| TestFlight upload | Actions › TestFlight › Run workflow (`.github/workflows/testflight.yml`) |
+| Swift Playgrounds project | `ci/make-playground.sh` writes `build/ScriptStudy.swiftpm`; `ci/playground-build.sh` also compiles it |
+| TestFlight upload (main route) | Open the `.swiftpm` in Swift Playgrounds on iPad › App Settings › Upload to App Store Connect |
+| TestFlight upload (CI route) | Actions › TestFlight › Run workflow (`.github/workflows/testflight.yml`) |
 
 `--filter` matches test *names*. Use it to focus while working, never as evidence that a suite passes.
 
@@ -29,6 +31,9 @@ This file is the contract: where it disagrees with a plan, the plan has a bug. P
 - `App/Sources`: the SwiftUI app. Views stay thin; the logic lives in plain types with tests
   (`PencilTap`, `APIKey`, `KeychainStore`, `ClaudeAPI`, `DraftImport`).
 - `App/Tests`: app unit tests. They run in the simulator because the Keychain tests need a real Keychain.
+- `ci/playground/Package.swift`: the Playgrounds app manifest. The `.swiftpm` is generated from the sources above,
+  never edited by hand: Playgrounds compiles one module, so ScriptCore's files join the app and `import ScriptCore`
+  is dropped. Don't add a second copy of any source.
 - `project.yml`: XcodeGen spec. The `.xcodeproj` and `App/Info.plist` are generated and git-ignored.
 
 ## Rules for this repo
@@ -43,6 +48,8 @@ This file is the contract: where it disagrees with a plan, the plan has a bug. P
   never drives a selection or an identifier.
 - **Accessibility gate.** Every control has a label. Targets are at least 44 pt. Selection is never shown by colour
   alone (use the `.isSelected` trait and a background). Check light and dark mode.
+- **App Store Connect.** No UserDefaults or other "required reason" APIs without adding a privacy manifest first;
+  uploads are rejected without one.
 - Conventional commits, one task per commit, and no refactor mixed with a behaviour change.
 
 ## Project card
@@ -57,6 +64,6 @@ This file is the contract: where it disagrees with a plan, the plan has a bug. P
 - **Riskiest unproven assumption:** that PencilKit pages inside a scrolling SwiftUI reader feel as natural as paper.
   That means Pencil writes, a finger scrolls, and double-tap switches to the eraser. It's unverified until it runs on
   the iPad.
-- **Binding constraint:** no Mac. Every build and test runs on GitHub's macOS runners, and on-device checks wait for
-  TestFlight.
+- **Binding constraint:** no Mac. Builds and tests run on GitHub's macOS runners; uploads go from Swift Playgrounds on
+  the iPad.
 - **Known gaps:** see PLAN.md › Not yet.

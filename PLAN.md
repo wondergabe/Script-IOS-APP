@@ -15,7 +15,15 @@ for behaviour. This app catches up to it, then goes past it.
 - [x] Claude client for API version 2026-10-21, with request building and reply parsing under test.
 - [x] CI on macOS runners (both suites, every push). The TestFlight workflow is ready but needs the secrets below.
 
-## TestFlight: one-time setup (Gabe)
+## TestFlight from the iPad (main route)
+
+1. Open `ScriptStudy.swiftpm` in Swift Playgrounds and tap Run once to check it on the iPad itself.
+2. App Settings (the sidebar) › enter your Team, bundle ID `com.wondergabe.scriptstudy`, version, and category
+   (Productivity) › **Upload to App Store Connect**.
+3. In App Store Connect › the app › TestFlight, answer the encryption question when the build appears: the app uses
+   only HTTPS ("None of the algorithms mentioned above"). Then add yourself as an internal tester.
+
+## TestFlight from GitHub Actions (alternative, needs a one-time setup)
 
 1. App Store Connect › Apps › **+** › New App: iOS, name "Script Study", bundle ID `com.wondergabe.scriptstudy`
    (register it under Certificates, IDs & Profiles first if it isn't offered), SKU of your choice.
