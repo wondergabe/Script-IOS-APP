@@ -5,9 +5,14 @@ import SwiftUI
 /// A script shown as real pages (US Letter, Courier 12, 54 lines), with a Pencil ink layer on each page.
 struct ScriptReaderView: View {
     let document: ScriptDocument
+    var inkStore = InkStore.standard
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var tools = InkToolState.start
     @State private var ink: [Int: PKDrawing] = [:]
+    @State private var inkLoaded = false
+    @State private var pendingSave: Task<Void, Never>?
+    @State private var saveFailed = false
     // In memory on purpose: UserDefaults is a "required reason" API that App Store Connect rejects without a privacy manifest.
     @State private var fingerDraws = false
 
@@ -33,6 +38,39 @@ struct ScriptReaderView: View {
         .navigationTitle(document.title ?? "Script")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItemGroup(placement: .primaryAction) { toolPicker } }
+        .task { loadInk() }
+        .onDisappear { saveInkNow() }
+        .onChange(of: scenePhase) { _, phase in if phase != .active { saveInkNow() } }
+        .alert("Couldn't save your ink", isPresented: $saveFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Your marks are still on the page. The app will try again with your next stroke.")
+        }
+    }
+
+    private var inkKey: String { InkStore.key(for: document) }
+
+    private func loadInk() {
+        guard !inkLoaded else { return }
+        ink = inkStore.load(script: inkKey)
+        inkLoaded = true
+    }
+
+    /// Saves a second after the last stroke, so a burst of writing is one write.
+    private func scheduleSave() {
+        pendingSave?.cancel()
+        pendingSave = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            saveInkNow()
+        }
+    }
+
+    private func saveInkNow() {
+        pendingSave?.cancel()
+        pendingSave = nil
+        guard inkLoaded else { return }  // never write over saved ink before it has been read
+        do { try inkStore.save(ink, script: inkKey) } catch { saveFailed = true }
     }
 
     private var toolPicker: some View {
@@ -53,7 +91,7 @@ struct ScriptReaderView: View {
     }
 
     private func binding(for page: Int) -> Binding<PKDrawing> {
-        Binding(get: { ink[page] ?? PKDrawing() }, set: { ink[page] = $0 })
+        Binding(get: { ink[page] ?? PKDrawing() }, set: { ink[page] = $0; scheduleSave() })
     }
 }
 

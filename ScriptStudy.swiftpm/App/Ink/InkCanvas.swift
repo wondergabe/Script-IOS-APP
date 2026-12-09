@@ -21,6 +21,8 @@ struct InkCanvas: UIViewRepresentable {
 
     func updateUIView(_ canvas: PKCanvasView, context: Context) {
         context.coordinator.parent = self
+        // Saved ink can arrive after the page is on screen; show it rather than drawing over it.
+        if canvas.drawing != drawing { canvas.drawing = drawing }
         apply(to: canvas)
     }
 

@@ -43,7 +43,9 @@ The workflow is unverified until the first run with real secrets. Signing is the
 
 - PDF scripts: port `SCRIPT.build` (positioned text → lines) onto PDFKit's text positions. This is the most-used
   input and the biggest gap today.
-- Ink and notes persist per script (file per script in Application Support, keyed like the web app's `fp`).
+- [x] Ink persists per script: one file per script in Application Support/Ink, keyed by a hash of the script's text
+      (`InkStore`). Split from the web app: its key is `fp`, and the two aren't matched yet; Phase 3's import has to map them.
+- Notes persist per script the same way.
 - Scene list, Characters view, and search, using the ScriptCore functions that are already tested.
 - Table read with `AVSpeechSynthesizer`: one voice per character, with the narrator for action.
 
@@ -60,8 +62,9 @@ The workflow is unverified until the first run with real secrets. Signing is the
 
 ## Not yet (known gaps)
 
-- Ink is kept in memory only; it's lost when the reader closes. Phase 1 fixes this.
+- Ink is keyed by the script's text, so ink made on one draft doesn't follow to an edited draft. The old file stays on
+  disk; carrying ink across drafts belongs with the writing editor.
 - PDFs show a clear "not yet" message.
-- Not checked on a device yet: Pencil-only drawing with finger scrolling inside the scaled pages, and double-tap with
+- Not checked on a device yet: ink saving and reloading on a real iPad, Pencil-only drawing with finger scrolling inside the scaled pages, and double-tap with
   a real Pencil. Both are in the first TestFlight checklist.
 - Claude features beyond "Test the key" aren't wired into screens yet.
