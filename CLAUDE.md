@@ -17,7 +17,7 @@ This file is the contract: where it disagrees with a plan, the plan has a bug. P
 | Typecheck | Covered by the builds above; Swift has no separate typecheck step |
 | Lint / format | None yet. Match the surrounding code |
 | CI | `.github/workflows/ci.yml`: runs on push to `main`, on PRs, and manually |
-| Swift Playgrounds project | `ci/make-playground.sh` writes `build/ScriptStudy.swiftpm`; `ci/playground-build.sh` also compiles it |
+| Swift Playgrounds project | `ci/make-playground.sh` regenerates `ScriptStudy.swiftpm`; commit it. `ci/playground-build.sh` checks it's current and compiles it |
 | TestFlight upload (main route) | Open the `.swiftpm` in Swift Playgrounds on iPad › App Settings › Upload to App Store Connect |
 | TestFlight upload (CI route) | Actions › TestFlight › Run workflow (`.github/workflows/testflight.yml`) |
 
@@ -31,8 +31,8 @@ This file is the contract: where it disagrees with a plan, the plan has a bug. P
 - `App/Sources`: the SwiftUI app. Views stay thin; the logic lives in plain types with tests
   (`PencilTap`, `APIKey`, `KeychainStore`, `ClaudeAPI`, `DraftImport`).
 - `App/Tests`: app unit tests. They run in the simulator because the Keychain tests need a real Keychain.
-- `ci/playground/Package.swift`: the Playgrounds app manifest. The `.swiftpm` is generated from the sources above,
-  never edited by hand: Playgrounds compiles one module, so ScriptCore's files join the app and `import ScriptCore`
+- `ScriptStudy.swiftpm`: the Swift Playgrounds app project, committed so it can be downloaded on the iPad. It's
+  generated from the sources above with the manifest in `ci/playground/Package.swift`, and never edited by hand: Playgrounds compiles one module, so ScriptCore's files join the app and `import ScriptCore`
   is dropped. Don't add a second copy of any source.
 - `project.yml`: XcodeGen spec. The `.xcodeproj` and `App/Info.plist` are generated and git-ignored.
 

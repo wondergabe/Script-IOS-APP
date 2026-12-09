@@ -17,7 +17,8 @@ for behaviour. This app catches up to it, then goes past it.
 
 ## TestFlight from the iPad (main route)
 
-1. Open `ScriptStudy.swiftpm` in Swift Playgrounds and tap Run once to check it on the iPad itself.
+1. On the iPad, in Safari: this repo on GitHub › **Code › Download ZIP**. In Files, open Downloads, tap the zip to
+   unzip it, then tap `ScriptStudy.swiftpm` inside. It opens in Swift Playgrounds. Tap Run once to check it.
 2. App Settings (the sidebar) › enter your Team, bundle ID `com.wondergabe.scriptstudy`, version, and category
    (Productivity) › **Upload to App Store Connect**.
 3. In App Store Connect › the app › TestFlight, answer the encryption question when the build appears: the app uses
