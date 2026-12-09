@@ -45,7 +45,9 @@ The workflow is unverified until the first run with real secrets. Signing is the
       item per word from PDFKit (`PDFText`). Opened from Files like every other format; scans get a clear message.
 - [x] Ink persists per script: one file per script in Application Support/Ink, keyed by a hash of the script's text
       (`InkStore`). Split from the web app: its key is `fp`, and the two aren't matched yet; Phase 3's import has to map them.
-- Notes persist per script the same way.
+- [x] Notes persist per script the same way (`NoteStore`). In the reader, turn on Highlight and note, tap a line, pick a
+      colour and write. Notes use the web app's annotation fields (`ann`, `s`/`e` as `{l,o}`, `quote`, `note`, `color`).
+      Split from the web app: a note covers one whole line, not any text selection.
 - Scene list, Characters view, and search, using the ScriptCore functions that are already tested.
 - Table read with `AVSpeechSynthesizer`: one voice per character, with the narrator for action.
 
@@ -68,4 +70,5 @@ The workflow is unverified until the first run with real secrets. Signing is the
 - PDFs can be opened only from inside the app (Files picker), not with Files › Share › Open in Script Study.
 - Not checked on a device yet: ink saving and reloading on a real iPad, Pencil-only drawing with finger scrolling inside the scaled pages, and double-tap with
   a real Pencil. Both are in the first TestFlight checklist.
+- Notes and highlights haven't been looked at on screen in light and dark mode, or tried with a Pencil.
 - Claude features beyond "Test the key" aren't wired into screens yet.
