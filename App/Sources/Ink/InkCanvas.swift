@@ -10,6 +10,8 @@ struct InkCanvas: UIViewRepresentable {
     var fingerDraws: Bool
     /// A finger held on the page (only while a finger scrolls rather than draws), at a point in page coordinates.
     var onFingerHold: ((CGPoint) -> Void)? = nil
+    /// With the X-ray tool, a finished stroke is taken off the page and its bounds reported (page coordinates).
+    var onCircle: ((CGRect) -> Void)? = nil
 
     func makeUIView(context: Context) -> PKCanvasView {
         let canvas = PKCanvasView()
@@ -46,6 +48,7 @@ struct InkCanvas: UIViewRepresentable {
         case .pen: return PKInkingTool(.pen, color: pen.uiColor, width: 2)
         case .highlighter: return PKInkingTool(.marker, color: .systemYellow, width: 14)
         case .eraser: return PKEraserTool(.vector)
+        case .xray: return PKInkingTool(.marker, color: .systemBlue, width: 6)
         }
     }
 
@@ -64,6 +67,15 @@ struct InkCanvas: UIViewRepresentable {
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
+            if parent.tool == .xray, canvasView.drawing.strokes.count > parent.drawing.strokes.count,
+               let circle = canvasView.drawing.strokes.last {
+                // The circle is a gesture, not ink: lift it off the page and leave the saved ink as it was.
+                let bounds = circle.renderBounds
+                let kept = parent.drawing
+                DispatchQueue.main.async { canvasView.drawing = kept }
+                parent.onCircle?(bounds)
+                return
+            }
             parent.drawing = canvasView.drawing
         }
     }

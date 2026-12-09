@@ -51,6 +51,9 @@ The workflow is unverified until the first run with real secrets. Signing is the
 - [x] Writing on the page: the Pencil always writes (black, red or blue pen, highlighter, eraser, undo and redo). Hold a
       finger on a line to highlight it and type a note; the note is written in the left margin beside the line, and
       notes there never overlap. There is no separate note mode to switch into.
+- [x] Scene X-ray: pick the X-ray tool and circle any part of a scene with the Pencil. Claude (with the writer's own
+      key) answers Wants / Obstacle / Change, written as a note beside the scene heading. The writer's own words in that
+      note stay first; a newer X-ray replaces the older one.
 - Scene list, Characters view, and search, using the ScriptCore functions that are already tested.
 - Table read with `AVSpeechSynthesizer`: one voice per character, with the narrator for action.
 
@@ -75,4 +78,5 @@ The workflow is unverified until the first run with real secrets. Signing is the
   a real Pencil. Both are in the first TestFlight checklist.
 - Not seen on screen yet (light or dark): margin notes, the pen colour menu, finger-hold to add a note. Undo and redo use
   the window's undo manager, which PencilKit is expected to share; unverified until it runs.
-- Claude features beyond "Test the key" aren't wired into screens yet.
+- Scene X-ray hasn't made a real call to Claude yet (tests cover the prompt and the note, not the network). Other
+  Claude features (scene notes while writing, Ask) aren't wired into screens yet.

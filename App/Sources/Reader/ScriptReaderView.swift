@@ -23,6 +23,8 @@ struct ScriptReaderView: View {
     @State private var showingNotes = false
     @State private var scrollTarget: Int?
     @State private var notesSaveFailed = false
+    @State private var xraying: String?
+    @State private var xrayFailure: String?
 
     private var pages: [ScriptPage] { ScriptPage.split(document.lines) }
 
@@ -34,7 +36,7 @@ struct ScriptReaderView: View {
                     LazyVStack(spacing: 24) {
                         ForEach(pages) { page in
                             PageView(page: page, drawing: binding(for: page.number), tool: tools.current, pen: pen, fingerDraws: fingerDraws,
-                                     notes: notesByLine, onTapLine: tapLine)
+                                     notes: notesByLine, onTapLine: tapLine, onCircleLines: xray)
                                 .scaleEffect(scale, anchor: .topLeading)
                                 .frame(width: ScriptPage.size.width * scale, height: ScriptPage.size.height * scale, alignment: .topLeading)
                                 .id(page.number)
@@ -64,6 +66,18 @@ struct ScriptReaderView: View {
                       onEdit: { note in editing = EditingNote(note: note, isNew: false) },
                       onDelete: deleteNote)
         }
+        .overlay(alignment: .bottom) {
+            if let xraying {
+                Label("Claude is reading \(xraying)…", systemImage: "sparkle.magnifyingglass")
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.bottom, 24)
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
+        }
+        .alert("Scene X-ray didn't work", isPresented: Binding(get: { xrayFailure != nil }, set: { if !$0 { xrayFailure = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(xrayFailure ?? "") }
         .alert("Couldn't save your notes", isPresented: $notesSaveFailed) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -91,6 +105,23 @@ struct ScriptReaderView: View {
         if let existing = notesByLine[line] { editing = EditingNote(note: existing, isNew: false); return }
         guard let note = ScriptNote(on: line, in: document, script: inkKey, color: .yellow) else { return }
         editing = EditingNote(note: note, isNew: true)
+    }
+
+    /// Circled lines: ask Claude about their scene and write the answer beside its heading.
+    private func xray(_ lines: [Int]) {
+        guard xraying == nil, let scene = SceneXRay.scene(around: lines, in: document) else { return }
+        xraying = scene.title
+        Task {
+            defer { xraying = nil }
+            do {
+                let answer = try await SceneXRay.ask(scene, in: document)
+                if let note = SceneXRay.note(answer: answer, for: scene, in: document, script: inkKey, existing: notesByLine[scene.heading]) {
+                    saveNote(note)
+                }
+            } catch {
+                xrayFailure = error.localizedDescription
+            }
+        }
     }
 
     private func saveNote(_ note: ScriptNote) {
@@ -209,6 +240,7 @@ struct PageView: View {
     let fingerDraws: Bool
     let notes: [Int: ScriptNote]
     let onTapLine: (Int) -> Void
+    var onCircleLines: ([Int]) -> Void = { _ in }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -252,7 +284,8 @@ struct PageView: View {
             .foregroundStyle(Color.primary)
             .offset(x: ScriptPage.margin.x, y: ScriptPage.margin.y)
             InkCanvas(drawing: $drawing, tool: tool, pen: pen, fingerDraws: fingerDraws,
-                      onFingerHold: { point in if let line = page.lineIndex(atY: point.y) { onTapLine(line) } })
+                      onFingerHold: { point in if let line = page.lineIndex(atY: point.y) { onTapLine(line) } },
+                      onCircle: { rect in onCircleLines(page.lineIndices(fromY: rect.minY, toY: rect.maxY)) })
                 .accessibilityHidden(true)
             marginNotes
         }
@@ -324,6 +357,14 @@ enum MarginLayout {
 }
 
 extension ScriptPage {
+    /// Document indices of the lines drawn between two heights on the page.
+    func lineIndices(fromY top: CGFloat, toY bottom: CGFloat) -> [Int] {
+        lineIndices.enumerated().filter { row, _ in
+            let lineTop = ScriptPage.margin.y + CGFloat(row) * ScriptPage.lineHeight
+            return lineTop < bottom && lineTop + ScriptPage.lineHeight > top
+        }.map(\.element)
+    }
+
     /// The document index of the line drawn at `y` (page points from the top), or nil outside the text.
     func lineIndex(atY y: CGFloat) -> Int? {
         let row = Int(((y - ScriptPage.margin.y) / ScriptPage.lineHeight).rounded(.down))

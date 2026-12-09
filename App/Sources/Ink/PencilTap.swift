@@ -1,7 +1,7 @@
 import Foundation
 
 enum InkTool: String, CaseIterable, Identifiable, Sendable {
-    case pen, highlighter, eraser
+    case pen, highlighter, eraser, xray
     var id: String { rawValue }
 
     var label: String {
@@ -9,6 +9,7 @@ enum InkTool: String, CaseIterable, Identifiable, Sendable {
         case .pen: "Pen"
         case .highlighter: "Highlighter"
         case .eraser: "Eraser"
+        case .xray: "Scene X-ray"
         }
     }
 
@@ -17,6 +18,7 @@ enum InkTool: String, CaseIterable, Identifiable, Sendable {
         case .pen: "pencil.tip"
         case .highlighter: "highlighter"
         case .eraser: "eraser"
+        case .xray: "sparkle.magnifyingglass"
         }
     }
 }
