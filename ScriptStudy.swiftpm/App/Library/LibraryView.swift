@@ -7,6 +7,7 @@ struct LibraryView: View {
     @State private var importing = false
     @State private var showingSettings = false
     @State private var failure: String?
+    @State private var opening: String?
 
     var body: some View {
         NavigationStack {
@@ -15,7 +16,7 @@ struct LibraryView: View {
                     ContentUnavailableView {
                         Label("No scripts open", systemImage: "doc.text")
                     } description: {
-                        Text("Open a Fountain, Final Draft or plain-text script from Files.")
+                        Text("Open a PDF, Fountain, Final Draft or plain-text script from Files.")
                     } actions: {
                         Button("Open a Script") { importing = true }.buttonStyle(.borderedProminent)
                     }
@@ -28,6 +29,13 @@ struct LibraryView: View {
                                 .font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
+                }
+            }
+            .overlay {
+                if let opening {
+                    ProgressView("Opening \(opening)…")
+                        .padding(24)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                 }
             }
             .navigationTitle("Script Study")
@@ -52,14 +60,29 @@ struct LibraryView: View {
         + ["fountain", "fdx", "spmd"].compactMap { UTType(filenameExtension: $0) }
 
     private func open(_ result: Result<URL, Error>) {
+        let url: URL
+        let data: Data
         do {
-            let url = try result.get()
+            url = try result.get()
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let document = try DraftImport.document(from: Data(contentsOf: url), fileName: url.lastPathComponent)
-            opened.insert(OpenedScript(fileName: url.lastPathComponent, document: document), at: 0)
+            data = try Data(contentsOf: url)
         } catch {
             failure = error.localizedDescription
+            return
+        }
+        let fileName = url.lastPathComponent
+        opening = fileName
+        // Reading a long PDF takes a moment, so it runs off the main thread.
+        Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                Result { try DraftImport.document(from: data, fileName: fileName) }
+            }.value
+            opening = nil
+            switch result {
+            case .success(let document): opened.insert(OpenedScript(fileName: fileName, document: document), at: 0)
+            case .failure(let error): failure = error.localizedDescription
+            }
         }
     }
 }

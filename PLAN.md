@@ -41,8 +41,8 @@ The workflow is unverified until the first run with real secrets. Signing is the
 
 ## Phase 1: reach parity for reading (next)
 
-- PDF scripts: port `SCRIPT.build` (positioned text → lines) onto PDFKit's text positions. This is the most-used
-  input and the biggest gap today.
+- [x] PDF scripts: `SCRIPT.build` ported to `ScriptCore.build` (golden test from the web app's own output), fed one
+      item per word from PDFKit (`PDFText`). Opened from Files like every other format; scans get a clear message.
 - [x] Ink persists per script: one file per script in Application Support/Ink, keyed by a hash of the script's text
       (`InkStore`). Split from the web app: its key is `fp`, and the two aren't matched yet; Phase 3's import has to map them.
 - Notes persist per script the same way.
@@ -64,7 +64,8 @@ The workflow is unverified until the first run with real secrets. Signing is the
 
 - Ink is keyed by the script's text, so ink made on one draft doesn't follow to an edited draft. The old file stays on
   disk; carrying ink across drafts belongs with the writing editor.
-- PDFs show a clear "not yet" message.
+- Scanned PDFs (images, no text) can't be read; that needs OCR (Vision) and isn't planned yet.
+- PDFs can be opened only from inside the app (Files picker), not with Files › Share › Open in Script Study.
 - Not checked on a device yet: ink saving and reloading on a real iPad, Pencil-only drawing with finger scrolling inside the scaled pages, and double-tap with
   a real Pencil. Both are in the first TestFlight checklist.
 - Claude features beyond "Test the key" aren't wired into screens yet.
