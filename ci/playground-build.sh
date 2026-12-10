@@ -11,7 +11,7 @@ if [ -n "$(git status --porcelain -- ScriptStudy.swiftpm)" ]; then
 fi
 cd ScriptStudy.swiftpm
 xcodebuild build \
-  -scheme "Script Study" \
+  -scheme "Scripty" \
   -destination "generic/platform=iOS" \
   -derivedDataPath "$root/build/PlaygroundDerivedData" \
   CODE_SIGNING_ALLOWED=NO
