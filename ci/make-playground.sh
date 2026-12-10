@@ -10,6 +10,7 @@ case "$out" in /*) ;; *) out="$PWD/$out" ;; esac
 rm -rf "$out"
 mkdir -p "$out/ScriptCore" "$out/App"
 cp ci/playground/Package.swift "$out/Package.swift"
+cp ci/playground/AdditionalInfo.plist "$out/AdditionalInfo.plist"
 cp -R App/Resources/Assets.xcassets "$out/Assets.xcassets"
 cp Packages/ScriptCore/Sources/ScriptCore/*.swift "$out/ScriptCore/"
 (cd App/Sources && find . -name '*.swift' -print0 | while IFS= read -r -d '' f; do
