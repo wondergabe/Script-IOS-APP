@@ -75,6 +75,18 @@ struct ScriptReaderView: View {
                         .updating($pinch) { value, state, _ in state = value.magnification }
                         .onEnded { value in zoom = ReaderZoom.clamped(zoom * value.magnification) }
                 )
+                // Back where the writer left off. A lazy stack only estimates the pages it hasn't drawn, so scroll,
+                // let them lay out, and scroll again to land exactly on the page.
+                .task {
+                    if startPage > 1, pages.contains(where: { $0.number == startPage }) {
+                        for _ in 0..<3 {
+                            try? await Task.sleep(for: .milliseconds(80))
+                            proxy.scrollTo(startPage, anchor: .top)
+                        }
+                        visiblePage = startPage
+                    }
+                    resumed = true
+                }
                 .onChange(of: scrollTarget) { _, page in
                     guard let page else { return }
                     withAnimation { proxy.scrollTo(page, anchor: .top) }
@@ -107,17 +119,11 @@ struct ScriptReaderView: View {
         .task {
             loadInk()
             notes = noteStore.load(script: inkKey)
-            // Back where the writer left off: setting the scroll position scrolls there, without animation.
-            if startPage > 1, pages.contains(where: { $0.number == startPage }) {
-                try? await Task.sleep(for: .milliseconds(50))
-                visiblePage = startPage
-                try? await Task.sleep(for: .milliseconds(400))
-            }
-            resumed = true
         }
         .onChange(of: visiblePage) { _, page in if resumed, let page { onPageChange(page) } }
         .sheet(isPresented: $showingScenes) {
             SceneList(rows: SceneSummary.rows(for: document, notes: notes, inkBounds: ink.mapValues { $0.strokes.map(\.renderBounds) }),
+                      breakdown: SceneBreakdown.rows(for: document), scriptTitle: document.title ?? "Script",
                       onGo: { scrollTarget = $0 })
         }
         .sheet(item: $editing) { item in
