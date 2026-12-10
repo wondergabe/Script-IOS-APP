@@ -67,6 +67,12 @@ The workflow is unverified until the first run with real secrets. Signing is the
       sits on a filled disc, a page and scene indicator at the foot of the reader, and a Connect Claude screen that
       opens the Claude Console, pastes the key and checks it at once. Signing in with a Claude.ai account isn't
       offered: Anthropic doesn't allow third-party apps to use it, so the writer's own API key stays the way in.
+- [x] Premium touches: the library keeps every script between launches (a copy of the file's own bytes in
+      Application Support/Library, `LibraryStore`), each card shows page 1 and how far through you are, and a script
+      reopens on the page you left. Pages are set in Courier Prime (OFL, bundled as data assets; same 7.2 pt grid as
+      Courier). A light haptic marks each tool and colour change. A hovering Pencil previews the tool's mark when
+      Settings › Apple Pencil › Show Hover Tool Preview is on (unverified until it runs on a hover-capable iPad).
+      A Scene X-ray answer opens as a card in an inspector beside the page, with Wants, Obstacle and Change laid out.
 - Scene list, Characters view, and search, using the ScriptCore functions that are already tested.
 - Table read with `AVSpeechSynthesizer`: one voice per character, with the narrator for action.
 

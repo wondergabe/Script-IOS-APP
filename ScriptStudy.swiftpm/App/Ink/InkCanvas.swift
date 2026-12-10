@@ -16,6 +16,9 @@ struct InkCanvas: UIViewRepresentable {
     var onSwipe: ((CGRect) -> Void)? = nil
     /// With the eraser, each point it passes over (page coordinates), so highlights under it can be removed too.
     var onErase: ((CGPoint) -> Void)? = nil
+    /// Where the Pencil hovers above the page (page coordinates), or nil once it lifts away. Pencil only, and only
+    /// when the writer has Settings › Apple Pencil › Show Hover Tool Preview on.
+    var onHover: ((CGPoint?) -> Void)? = nil
 
     func makeUIView(context: Context) -> PKCanvasView {
         let canvas = PKCanvasView()
@@ -33,6 +36,10 @@ struct InkCanvas: UIViewRepresentable {
         // PencilKit's eraser only sees ink. Its own drawing recognizer claims every Pencil touch, so a second
         // recognizer never fires on the page; listen to PencilKit's instead, to lift highlights under the eraser.
         canvas.drawingGestureRecognizer.addTarget(context.coordinator, action: #selector(Coordinator.erasing(_:)))
+        // Hover never claims a touch, so it can't take anything from the Pencil's drawing.
+        let hover = UIHoverGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.hovered(_:)))
+        hover.delegate = context.coordinator
+        canvas.addGestureRecognizer(hover)
         apply(to: canvas)
         return canvas
     }
@@ -76,6 +83,17 @@ struct InkCanvas: UIViewRepresentable {
             switch gesture.state {
             case .began, .changed, .ended: parent.onErase?(gesture.location(in: view))
             default: break
+            }
+        }
+
+        @objc func hovered(_ gesture: UIHoverGestureRecognizer) {
+            guard let view = gesture.view else { return }
+            switch gesture.state {
+            case .began, .changed:
+                parent.onHover?(HoverPreview.shows(zOffset: gesture.zOffset, prefersPreview: HoverPreview.systemPrefersPreview)
+                                ? gesture.location(in: view) : nil)
+            default:
+                parent.onHover?(nil)
             }
         }
 

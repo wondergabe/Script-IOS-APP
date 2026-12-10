@@ -1,54 +1,85 @@
 import ScriptCore
 import SwiftUI
 
-/// A script in the library, drawn as its title page: brass brads, the title in Courier, and what's inside below.
+/// A script in the library: its first page as a thumbnail, how far through it the writer is, and what's inside.
 struct ScriptCard: View {
     let script: OpenedScript
 
-    private var title: String { script.document.title ?? script.fileName }
+    private var title: String { script.document?.title ?? (script.fileName as NSString).deletingPathExtension }
+    private var pageCount: Int { script.document?.pageCount ?? 0 }
+    private var progress: Double { LibraryStore.progress(lastPage: script.entry.lastPage, pageCount: pageCount) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.paper)
-                    .shadow(color: Theme.pageShadow, radius: 10, y: 5)
-                VStack(spacing: 10) {
-                    Text(title.uppercased())
-                        .font(.custom(Theme.font, size: 13).bold())
-                        .underline()
-                        .multilineTextAlignment(.center)
-                        .lineLimit(4)
-                    Text(script.fileName).font(.custom(Theme.font, size: 9)).foregroundStyle(.secondary).lineLimit(1)
+            ZStack(alignment: .topLeading) {
+                Theme.paper
+                if let document = script.document {
+                    PageThumbnail(document: document)
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 28)
-                VStack {
-                    brad
-                    Spacer()
-                    brad
-                }
-                .padding(.vertical, 34)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 12)
             }
-            .aspectRatio(8.5 / 11, contentMode: .fit)
+            .aspectRatio(ScriptPage.size.width / ScriptPage.size.height, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .shadow(color: Theme.pageShadow, radius: 10, y: 5)
+            .overlay(alignment: .bottom) {
+                // How far through: a thin bar along the foot of the page, with the words beside it below.
+                if pageCount > 0 {
+                    GeometryReader { geo in
+                        Capsule().fill(Theme.accent).frame(width: max(4, geo.size.width * progress), height: 3)
+                    }
+                    .frame(height: 3)
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 8)
+                    .accessibilityHidden(true)
+                }
+            }
             .hoverEffect(.lift)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.headline).lineLimit(2)
-                Text(ReaderPosition.summary(pages: script.document.pageCount, scenes: script.document.scenes.count))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
             }
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        .accessibilityValue(ReaderPosition.summary(pages: script.document.pageCount, scenes: script.document.scenes.count))
-        .accessibilityHint("Opens the script")
+        .accessibilityValue(subtitle)
+        .accessibilityHint("Opens the script where you left off")
         .accessibilityAddTraits(.isButton)
     }
 
-    private var brad: some View {
-        Circle().fill(Theme.brass).frame(width: 9, height: 9).shadow(color: .black.opacity(0.25), radius: 1, y: 1)
+    private var subtitle: String {
+        guard let document = script.document else { return "Opening…" }
+        let page = min(script.entry.lastPage, document.pageCount)
+        return page > 1 ? ReaderPosition.caption(page: page, pageCount: document.pageCount)
+            : ReaderPosition.summary(pages: document.pageCount, scenes: document.scenes.count)
+    }
+}
+
+/// The first page of a script, drawn the way the reader draws it and scaled down to fit a card.
+struct PageThumbnail: View {
+    let document: ScriptDocument
+
+    var body: some View {
+        GeometryReader { geo in
+            let scale = geo.size.width / ScriptPage.size.width
+            if let page = ScriptPage.split(document.lines).first {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(page.lines.prefix(54).enumerated()), id: \.offset) { _, line in
+                        Text(line.text.isEmpty ? " " : line.text)
+                            .font(ScriptFont.font(size: 12, bold: line.kind == .scene))
+                            .frame(height: ScriptPage.lineHeight, alignment: .leading)
+                            .fixedSize()
+                    }
+                }
+                .foregroundStyle(.primary)
+                .offset(x: ScriptPage.margin.x, y: ScriptPage.margin.y)
+                .frame(width: ScriptPage.size.width, height: ScriptPage.size.height, alignment: .topLeading)
+                .scaleEffect(scale, anchor: .topLeading)
+                .drawingGroup()
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -86,9 +117,9 @@ struct LibraryWelcome: View {
                     HStack(spacing: 14) {
                         Image(systemName: "sparkle.magnifyingglass")
                             .font(.title2)
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(Theme.accent)
                             .frame(width: 44, height: 44)
-                            .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Connect Claude").font(.headline)
                             Text("Circle a scene with the Pencil and Claude reads it for you.")

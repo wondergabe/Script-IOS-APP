@@ -24,9 +24,9 @@ struct ConnectClaudeView: View {
                     VStack(spacing: 12) {
                         Image(systemName: connection.isConnected ? "checkmark.seal.fill" : "sparkles")
                             .font(.system(size: 34, weight: .semibold))
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(Theme.accent)
                             .frame(width: 72, height: 72)
-                            .background(Color.accentColor.opacity(0.12), in: Circle())
+                            .background(Theme.accent.opacity(0.12), in: Circle())
                             .accessibilityHidden(true)
                         Text(connection.isConnected ? "Claude is connected" : "Connect Claude")
                             .font(.title2.bold())
@@ -118,7 +118,7 @@ struct ConnectClaudeView: View {
                     .font(.footnote.bold().monospacedDigit())
                     .foregroundStyle(Theme.onAccent)
                     .frame(width: 22, height: 22)
-                    .background(Color.accentColor, in: Circle())
+                    .background(Theme.accent, in: Circle())
                     .accessibilityLabel("Step \(n)")
                 Text(text).font(.body)
             }

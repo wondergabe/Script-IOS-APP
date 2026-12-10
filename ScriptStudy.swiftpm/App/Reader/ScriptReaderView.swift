@@ -1,11 +1,15 @@
 import PencilKit
 import SwiftUI
 
-/// A script shown as real pages (US Letter, Courier 12, 54 lines), with a Pencil ink layer on each page.
+/// A script shown as real pages (US Letter, Courier Prime 12, 54 lines), with a Pencil ink layer on each page.
 struct ScriptReaderView: View {
     let document: ScriptDocument
     var inkStore = InkStore.standard
     var noteStore = NoteStore.standard
+    /// The page to open at: where the writer left off.
+    var startPage = 1
+    /// Called as the page at the top of the screen changes, so the library can remember it.
+    var onPageChange: (Int) -> Void = { _ in }
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var tools = InkToolState.start
@@ -32,6 +36,10 @@ struct ScriptReaderView: View {
     @State private var paletteAt: CGPoint?
     /// The page at the top of the screen, for the page indicator.
     @State private var visiblePage: Int?
+    /// The X-ray answer open beside the page.
+    @State private var xrayCard: XRayCardModel?
+    /// False until the reader has gone back to `startPage`, so the first page on screen isn't saved over it.
+    @State private var resumed = false
     @GestureState private var pinch: CGFloat = 1
 
     private var pages: [ScriptPage] { ScriptPage.split(document.lines) }
@@ -80,10 +88,34 @@ struct ScriptReaderView: View {
         // Every tool beside the page, where the Pencil can tap it without reaching for the top of the screen.
         .overlay(alignment: .trailing) { toolRail.padding(.trailing, 12) }
         .overlay { paletteOverlay }
+        // A light tick as a tool or colour is taken, and a soft success when Claude's answer arrives.
+        .sensoryFeedback(.selection, trigger: tools.current)
+        .sensoryFeedback(.selection, trigger: pen)
+        .sensoryFeedback(.success, trigger: xrayCard?.id) { _, new in new != nil }
+        .inspector(isPresented: Binding(get: { xrayCard != nil }, set: { if !$0 { xrayCard = nil } })) {
+            if let card = xrayCard {
+                XRayCard(model: card,
+                         onGo: { scrollTarget = card.page },
+                         onEdit: { note in xrayCard = nil; editing = EditingNote(note: note, isNew: false) },
+                         onClose: { xrayCard = nil })
+                    .inspectorColumnWidth(min: 300, ideal: 340, max: 420)
+            }
+        }
         .navigationTitle(document.title ?? "Script")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItemGroup(placement: .primaryAction) { viewButtons } }
-        .task { loadInk(); notes = noteStore.load(script: inkKey) }
+        .task {
+            loadInk()
+            notes = noteStore.load(script: inkKey)
+            // Back where the writer left off: setting the scroll position scrolls there, without animation.
+            if startPage > 1, pages.contains(where: { $0.number == startPage }) {
+                try? await Task.sleep(for: .milliseconds(50))
+                visiblePage = startPage
+                try? await Task.sleep(for: .milliseconds(400))
+            }
+            resumed = true
+        }
+        .onChange(of: visiblePage) { _, page in if resumed, let page { onPageChange(page) } }
         .sheet(isPresented: $showingScenes) {
             SceneList(rows: SceneSummary.rows(for: document, notes: notes, inkBounds: ink.mapValues { $0.strokes.map(\.renderBounds) }),
                       onGo: { scrollTarget = $0 })
@@ -148,7 +180,11 @@ struct ScriptReaderView: View {
 
     /// A finger held on a line opens its note, or starts one; the Pencil keeps writing throughout.
     private func tapLine(_ line: Int) {
-        if let existing = notesByLine[line] { editing = EditingNote(note: existing, isNew: false); return }
+        if let existing = notesByLine[line] {
+            // An X-ray opens as its card beside the page; any other note opens to edit.
+            if let card = XRayCardModel(note: existing, document: document) { xrayCard = card } else { editing = EditingNote(note: existing, isNew: false) }
+            return
+        }
         guard let note = ScriptNote(on: line, in: document, script: inkKey, color: .yellow) else { return }
         editing = EditingNote(note: note, isNew: true)
     }
@@ -171,8 +207,8 @@ struct ScriptReaderView: View {
                 let answer = try await SceneXRay.ask(scene, in: document)
                 if let note = SceneXRay.note(answer: answer, for: scene, in: document, script: inkKey, existing: notesByLine[scene.heading]) {
                     saveNote(note)
-                    // Show the answer now; it also stays in the margin beside the scene heading.
-                    editing = EditingNote(note: note, isNew: false)
+                    // Show the answer now, beside the page; it also stays in the margin beside the scene heading.
+                    xrayCard = XRayCardModel(note: note, document: document)
                 }
             } catch {
                 xrayFailure = error.localizedDescription
@@ -241,7 +277,7 @@ struct ScriptReaderView: View {
             Image(systemName: tool.systemImage)
                 .font(.system(size: 19, weight: on ? .semibold : .regular))
                 .frame(width: 44, height: 44)
-                .background { if on { Circle().fill(Color.accentColor) } }
+                .background { if on { Circle().fill(Theme.accent) } }
                 .foregroundStyle(on ? Theme.onAccent : Color.primary)
                 .contentShape(Circle())
         }
@@ -326,7 +362,7 @@ struct ScriptReaderView: View {
                     .font(.footnote.weight(.semibold).monospacedDigit())
                 if let scene {
                     Text(scene.title)
-                        .font(.custom(Theme.font, size: 12))
+                        .font(ScriptFont.font(size: 12))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .frame(maxWidth: 260)
@@ -402,6 +438,8 @@ struct PageView: View {
     @Binding var drawing: PKDrawing
     let tool: InkTool
     let pen: PenColor
+    /// Where the Pencil hovers, read only by the preview, so hovering never redraws the page or its ink.
+    @State private var hover = HoverTracker()
     let fingerDraws: Bool
     let notes: [Int: ScriptNote]
     let onTapLine: (Int) -> Void
@@ -417,7 +455,7 @@ struct PageView: View {
                 .shadow(color: Theme.pageShadow, radius: 1, y: 0)
                 .shadow(color: Theme.pageShadow, radius: 14, y: 6)
             Text("\(page.number).")
-                .font(.custom("Courier", size: 12))
+                .font(ScriptFont.font(size: 12))
                 .foregroundStyle(.secondary)
                 .position(x: ScriptPage.size.width - 72, y: 42)
                 .accessibilityLabel("Page \(page.number)")
@@ -425,7 +463,7 @@ struct PageView: View {
                 ForEach(Array(page.lines.enumerated()), id: \.offset) { row, line in
                     let note = notes[page.lineIndices[row]]
                     Text(line.text.isEmpty ? " " : line.text)
-                        .font(.custom("Courier", size: 12).weight(line.kind == .scene ? .bold : .regular))
+                        .font(ScriptFont.font(size: 12, bold: line.kind == .scene))
                         .frame(height: ScriptPage.lineHeight, alignment: .leading)
                         .fixedSize()
                         .background(alignment: .leading) {
@@ -457,7 +495,8 @@ struct PageView: View {
                       onFingerHold: { point in if let line = page.lineIndex(atY: point.y) { onTapLine(line) } },
                       onCircle: onCircle,
                       onSwipe: onHighlight,
-                      onErase: onErase)
+                      onErase: onErase,
+                      onHover: { [hover] in hover.point = $0 })
                 .accessibilityHidden(true)
             if let pendingCircle {
                 Ellipse()
@@ -468,6 +507,7 @@ struct PageView: View {
                     .accessibilityHidden(true)
             }
             marginNotes
+            HoverLayer(tracker: hover, tool: tool, pen: pen)
         }
         .frame(width: ScriptPage.size.width, height: ScriptPage.size.height)
     }

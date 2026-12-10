@@ -4,7 +4,7 @@ import ScriptCore
 
 /// Turns a rough highlighter swipe into a clean highlight of whole words, the way a careful hand would have drawn it.
 enum HighlightSnap {
-    static let characterWidth: CGFloat = 7.2  // Courier 12
+    static let characterWidth: CGFloat = 7.2  // Courier Prime and Courier at 12 pt
 
     /// The highlight for a swipe's bounds on a page (page points), or nil when it covers no words.
     static func note(swipe: CGRect, on page: ScriptPage, in document: ScriptDocument, script: String, color: ScriptNote.Color) -> ScriptNote? {
