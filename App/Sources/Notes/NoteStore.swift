@@ -27,9 +27,64 @@ struct ScriptNote: Codable, Equatable, Identifiable, Comparable {
     var page: Int
     /// Milliseconds since 1970, as JavaScript's `Date.now()`.
     var created: Double
+    /// Technique tags, like "Subtext" or "Setup", as the web app's annotations carry them.
+    var tags: [String] = []
 
     enum CodingKeys: String, CodingKey {
-        case type, script, id, start = "s", end = "e", color, quote, text = "note", page, created
+        case type, script, id, start = "s", end = "e", color, quote, text = "note", page, created, tags
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        type = try c.decodeIfPresent(String.self, forKey: .type) ?? "ann"
+        script = try c.decode(String.self, forKey: .script)
+        id = try c.decode(String.self, forKey: .id)
+        start = try c.decode(Point.self, forKey: .start)
+        end = try c.decode(Point.self, forKey: .end)
+        color = try c.decode(Color.self, forKey: .color)
+        quote = try c.decode(String.self, forKey: .quote)
+        text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
+        page = try c.decode(Int.self, forKey: .page)
+        created = try c.decode(Double.self, forKey: .created)
+        tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+    }
+
+    /// A highlight from one point in the script to another, quoting the words between, without indentation.
+    init?(from start: Point, to end: Point, in document: ScriptDocument, script: String, color: Color) {
+        guard document.lines.indices.contains(start.line), document.lines.indices.contains(end.line),
+              (start.line, start.offset) < (end.line, end.offset) else { return nil }
+        self.script = script
+        self.id = "a-\(script.prefix(10))-\(UUID().uuidString.prefix(8).lowercased())"
+        self.start = start
+        self.end = end
+        self.color = color
+        self.text = ""
+        self.page = document.lines[start.line].page
+        self.created = (Date().timeIntervalSince1970 * 1000).rounded()
+        var parts: [String] = []
+        for l in start.line...end.line {
+            let line = document.lines[l]
+            guard line.kind == .text || line.kind == .scene else { continue }
+            let chars = Array(line.text)
+            let indent = line.text.prefix { $0 == " " }.count
+            let from = l == start.line ? start.offset : indent
+            let to = l == end.line ? min(end.offset, chars.count) : chars.count
+            if from < to { parts.append(String(chars[from..<to]).trimmingCharacters(in: .whitespaces)) }
+        }
+        let quote = parts.filter { !$0.isEmpty }.joined(separator: "\n")
+        guard !quote.isEmpty else { return nil }
+        self.quote = String(quote.prefix(1200))
+    }
+
+    func covers(line: Int) -> Bool { (start.line...end.line).contains(line) }
+
+    /// The characters of `line` this note highlights, skipping indentation; nil when it doesn't reach the line.
+    func span(onLine line: Int, text: String) -> Range<Int>? {
+        guard covers(line: line) else { return nil }
+        let indent = text.prefix { $0 == " " }.count
+        let from = line == start.line ? start.offset : indent
+        let to = line == end.line ? min(end.offset, text.count) : text.count
+        return from < to ? from..<to : nil
     }
 
     /// A note covering one line of the script, from its first to its last character. Nil for blank lines, page

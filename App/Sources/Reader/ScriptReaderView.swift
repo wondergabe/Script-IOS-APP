@@ -25,26 +25,37 @@ struct ScriptReaderView: View {
     @State private var notesSaveFailed = false
     @State private var xraying: String?
     @State private var xrayFailure: String?
+    @State private var showingScenes = false
+    @State private var zoom: CGFloat = 1
+    @GestureState private var pinch: CGFloat = 1
 
     private var pages: [ScriptPage] { ScriptPage.split(document.lines) }
 
     var body: some View {
         GeometryReader { geo in
-            let scale = min(1.6, max(0.4, (geo.size.width - 32) / ScriptPage.size.width))
+            let fit = min(1.6, max(0.4, (geo.size.width - 32) / ScriptPage.size.width))
+            let scale = fit * ReaderZoom.clamped(zoom * pinch)
             ScrollViewReader { proxy in
-                ScrollView {
+                ScrollView(zoom > 1 ? [.vertical, .horizontal] : .vertical) {
                     LazyVStack(spacing: 24) {
                         ForEach(pages) { page in
                             PageView(page: page, drawing: binding(for: page.number), tool: tools.current, pen: pen, fingerDraws: fingerDraws,
-                                     notes: notesByLine, onTapLine: tapLine, onCircleLines: xray)
+                                     notes: notesByLine, onTapLine: tapLine, onCircleLines: xray,
+                                     onHighlight: { highlight($0, on: page) })
                                 .scaleEffect(scale, anchor: .topLeading)
                                 .frame(width: ScriptPage.size.width * scale, height: ScriptPage.size.height * scale, alignment: .topLeading)
                                 .id(page.number)
                         }
                     }
-                    .frame(maxWidth: .infinity)
+                    .frame(minWidth: geo.size.width)
                     .padding(.vertical, 24)
                 }
+                // Two fingers pinch to zoom; the ink is drawn in page coordinates, so it stays on its words.
+                .simultaneousGesture(
+                    MagnifyGesture()
+                        .updating($pinch) { value, state, _ in state = value.magnification }
+                        .onEnded { value in zoom = ReaderZoom.clamped(zoom * value.magnification) }
+                )
                 .onChange(of: scrollTarget) { _, page in
                     guard let page else { return }
                     withAnimation { proxy.scrollTo(page, anchor: .top) }
@@ -58,6 +69,10 @@ struct ScriptReaderView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItemGroup(placement: .primaryAction) { toolPicker } }
         .task { loadInk(); notes = noteStore.load(script: inkKey) }
+        .sheet(isPresented: $showingScenes) {
+            SceneList(rows: SceneSummary.rows(for: document, notes: notes, inkBounds: ink.mapValues { $0.strokes.map(\.renderBounds) }),
+                      onGo: { scrollTarget = $0 })
+        }
         .sheet(item: $editing) { item in
             NoteEditor(note: item.note, isNew: item.isNew, onSave: saveNote, onDelete: { deleteNote(item.note) })
         }
@@ -94,10 +109,17 @@ struct ScriptReaderView: View {
 
     private var inkKey: String { InkStore.key(for: document) }
 
+    /// The note on each line a note covers; a later note wins where two overlap.
     private var notesByLine: [Int: ScriptNote] {
         var out: [Int: ScriptNote] = [:]
-        for note in notes { out[note.start.line] = note }
+        for note in notes { for line in note.start.line...note.end.line { out[line] = note } }
         return out
+    }
+
+    /// A highlighter swipe: snap it to whole words and keep it as a highlight. Hold a finger on it to add words or tags.
+    private func highlight(_ swipe: CGRect, on page: ScriptPage) {
+        guard let note = HighlightSnap.note(swipe: swipe, on: page, in: document, script: inkKey, color: .yellow) else { return }
+        saveNote(note)
     }
 
     /// A finger held on a line opens its note, or starts one; the Pencil keeps writing throughout.
@@ -194,6 +216,16 @@ struct ScriptReaderView: View {
                 .toggleStyle(.button)
                 .accessibilityLabel("Draw with finger")
                 .accessibilityHint("When off, a finger scrolls, and holding a finger on a line adds a note.")
+            if zoom > 1 {
+                Button { withAnimation { zoom = 1 } } label: {
+                    Image(systemName: "arrow.down.right.and.arrow.up.left").frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel("Fit page to width")
+            }
+            Button { showingScenes = true } label: {
+                Image(systemName: "list.number").frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityLabel("Scenes")
             Button { showingNotes = true } label: {
                 Image(systemName: "list.bullet.rectangle").frame(minWidth: 44, minHeight: 44)
             }
@@ -241,6 +273,7 @@ struct PageView: View {
     let notes: [Int: ScriptNote]
     let onTapLine: (Int) -> Void
     var onCircleLines: ([Int]) -> Void = { _ in }
+    var onHighlight: (CGRect) -> Void = { _ in }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -258,16 +291,15 @@ struct PageView: View {
                         .frame(height: ScriptPage.lineHeight, alignment: .leading)
                         .fixedSize()
                         .background(alignment: .leading) {
-                            if let note {
+                            if let note, let span = note.span(onLine: page.lineIndices[row], text: line.text) {
                                 // Highlight only the words, not the indentation, as on paper.
-                                let indent = CGFloat(line.text.prefix { $0 == " " }.count) * 7.2
                                 note.color.swatch.opacity(0.35)
-                                    .frame(width: max(0, CGFloat(line.text.count) * 7.2 - indent))
-                                    .offset(x: indent)
+                                    .frame(width: CGFloat(span.count) * HighlightSnap.characterWidth)
+                                    .offset(x: CGFloat(span.lowerBound) * HighlightSnap.characterWidth)
                             }
                         }
                         .overlay(alignment: .leading) {
-                            if let note, note.text.isEmpty {
+                            if let note, note.text.isEmpty, note.start.line == page.lineIndices[row] {
                                 // Not by colour alone: a mark in the margin shows the line is highlighted.
                                 Image(systemName: "highlighter")
                                     .font(.system(size: 9))
@@ -285,7 +317,8 @@ struct PageView: View {
             .offset(x: ScriptPage.margin.x, y: ScriptPage.margin.y)
             InkCanvas(drawing: $drawing, tool: tool, pen: pen, fingerDraws: fingerDraws,
                       onFingerHold: { point in if let line = page.lineIndex(atY: point.y) { onTapLine(line) } },
-                      onCircle: { rect in onCircleLines(page.lineIndices(fromY: rect.minY, toY: rect.maxY)) })
+                      onCircle: { rect in onCircleLines(page.lineIndices(fromY: rect.minY, toY: rect.maxY)) },
+                      onSwipe: onHighlight)
                 .accessibilityHidden(true)
             marginNotes
         }
@@ -295,7 +328,7 @@ struct PageView: View {
     /// Typed notes written in the left margin beside their lines, the way you'd write them on paper.
     private var marginNotes: some View {
         let written = page.lineIndices.enumerated().compactMap { row, index -> (ScriptNote, CGFloat)? in
-            guard let note = notes[index], !note.text.isEmpty else { return nil }
+            guard let note = notes[index], note.start.line == index, !note.text.isEmpty else { return nil }
             return (note, ScriptPage.margin.y + CGFloat(row) * ScriptPage.lineHeight)
         }
         let placed = MarginLayout.place(written.map { (id: $0.0.id, lineTop: $0.1, height: MarginLayout.height(of: $0.0.text)) },

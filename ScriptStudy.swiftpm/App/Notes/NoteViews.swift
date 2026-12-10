@@ -44,6 +44,9 @@ struct NoteEditor: View {
                         }
                     }
                 }
+                Section("Tags") {
+                    TagPicker(tags: $note.tags)
+                }
                 Section("Note") {
                     TextEditor(text: $note.text)
                         .frame(minHeight: 160)
@@ -112,5 +115,91 @@ struct NotesList: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
+    }
+}
+
+/// Technique tags: the common ones one tap away, and any of the writer's own.
+struct TagPicker: View {
+    @Binding var tags: [String]
+    @State private var custom = ""
+
+    var body: some View {
+        let all = NoteTags.suggested + tags.filter { tag in !NoteTags.suggested.contains(tag) }
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(all, id: \.self) { tag in
+                    let on = tags.contains(tag)
+                    Button {
+                        if on { tags.removeAll { $0 == tag } } else { tags = NoteTags.adding(tag, to: tags) }
+                    } label: {
+                        Label(tag, systemImage: on ? "checkmark" : "tag")
+                            .font(.subheadline)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 44)
+                            .background(on ? Color.accentColor.opacity(0.2) : Color(.tertiarySystemFill), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(tag)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+        }
+        HStack {
+            TextField("Your own tag", text: $custom)
+                .onSubmit(addCustom)
+                .submitLabel(.done)
+            Button("Add", action: addCustom).disabled(custom.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+    }
+
+    private func addCustom() {
+        tags = NoteTags.adding(custom, to: tags)
+        custom = ""
+    }
+}
+
+/// Every scene, with what the writer has done in it.
+struct SceneList: View {
+    let rows: [SceneSummary.Row]
+    let onGo: (Int) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List(rows) { row in
+                Button { onGo(row.scene.page); dismiss() } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(row.scene.number == 0 ? "—" : "\(row.scene.number)").font(.headline.monospacedDigit()).frame(minWidth: 28, alignment: .leading)
+                            Text(row.scene.title).font(.custom("Courier", size: 15).bold()).lineLimit(2)
+                            Spacer()
+                            Text("p. \(row.scene.page)").font(.caption).foregroundStyle(.secondary)
+                        }
+                        HStack(spacing: 14) {
+                            count(row.marks, "pencil.tip", "mark")
+                            count(row.highlights, "highlighter", "highlight")
+                            count(row.notes, "text.bubble", "note")
+                            count(row.xrays, "sparkle.magnifyingglass", "X-ray")
+                            if row.pages > 1 { Text("\(row.pages) pages").font(.caption).foregroundStyle(.secondary) }
+                        }
+                        .padding(.leading, 36)
+                    }
+                    .frame(minHeight: 44)
+                }
+                .foregroundStyle(.primary)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("Goes to page \(row.scene.page)")
+            }
+            .navigationTitle("Scenes")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+
+    @ViewBuilder private func count(_ n: Int, _ symbol: String, _ noun: String) -> some View {
+        Label("\(n)", systemImage: symbol)
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(n == 0 ? Color.secondary.opacity(0.5) : Color.primary)
+            .accessibilityLabel("\(n) \(noun)\(n == 1 ? "" : "s")")
     }
 }

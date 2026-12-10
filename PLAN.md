@@ -54,6 +54,10 @@ The workflow is unverified until the first run with real secrets. Signing is the
 - [x] Scene X-ray: pick the X-ray tool and circle any part of a scene with the Pencil. Claude (with the writer's own
       key) answers Wants / Obstacle / Change, written as a note beside the scene heading. The writer's own words in that
       note stay first; a newer X-ray replaces the older one.
+- [x] Snapping highlighter: a rough highlighter swipe becomes a clean highlight of whole words (across lines too), saved
+      as a note. Notes take technique tags (suggested ones plus the writer's own), stored as `tags` like the web app.
+- [x] Scene list: every scene with its page, length, and counts of Pencil marks, highlights, notes and X-rays.
+- [x] Pinch to zoom pages (fit to 4×); ink is in page coordinates so it stays on its words. A button returns to fit.
 - Scene list, Characters view, and search, using the ScriptCore functions that are already tested.
 - Table read with `AVSpeechSynthesizer`: one voice per character, with the narrator for action.
 
@@ -78,5 +82,7 @@ The workflow is unverified until the first run with real secrets. Signing is the
   a real Pencil. Both are in the first TestFlight checklist.
 - Not seen on screen yet (light or dark): margin notes, the pen colour menu, finger-hold to add a note. Undo and redo use
   the window's undo manager, which PencilKit is expected to share; unverified until it runs.
+- Zoom hasn't been seen on screen: ink may look soft at high zoom (PencilKit renders at screen scale before the
+  zoom), and the view doesn't yet keep the pinch point still while zooming.
 - Scene X-ray hasn't made a real call to Claude yet (tests cover the prompt and the note, not the network). Other
   Claude features (scene notes while writing, Ask) aren't wired into screens yet.
