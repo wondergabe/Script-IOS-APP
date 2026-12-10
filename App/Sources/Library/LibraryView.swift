@@ -39,7 +39,7 @@ struct LibraryView: View {
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                 }
             }
-            .navigationTitle("Script Study")
+            .navigationTitle("Scripty")
             .navigationDestination(for: OpenedScript.self) { ScriptReaderView(document: $0.document) }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
