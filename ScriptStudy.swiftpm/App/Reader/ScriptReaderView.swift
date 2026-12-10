@@ -118,6 +118,7 @@ struct ScriptReaderView: View {
         .onChange(of: visiblePage) { _, page in if resumed, let page { onPageChange(page) } }
         .sheet(isPresented: $showingScenes) {
             SceneList(rows: SceneSummary.rows(for: document, notes: notes, inkBounds: ink.mapValues { $0.strokes.map(\.renderBounds) }),
+                      breakdown: SceneBreakdown.rows(for: document), scriptTitle: document.title ?? "Script",
                       onGo: { scrollTarget = $0 })
         }
         .sheet(item: $editing) { item in

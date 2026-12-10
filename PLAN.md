@@ -73,6 +73,9 @@ The workflow is unverified until the first run with real secrets. Signing is the
       Courier). A light haptic marks each tool and colour change. A hovering Pencil previews the tool's mark when
       Settings › Apple Pencil › Show Hover Tool Preview is on (unverified until it runs on a hover-capable iPad).
       A Scene X-ray answer opens as a card in an inspector beside the page, with Wants, Obstacle and Change laid out.
+- [x] Scene breakdown: the scene list shows each scene's length in eighths of a page, day or night, and who speaks,
+      with totals for pages, day and night scenes, and locations, and exports the breakdown as a .csv. App-only
+      (`SceneBreakdown`); the web app has no breakdown yet.
 - Scene list, Characters view, and search, using the ScriptCore functions that are already tested.
 - Table read with `AVSpeechSynthesizer`: one voice per character, with the narrator for action.
 

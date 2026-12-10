@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import SwiftUI
 
 extension ScriptNote.Color {
@@ -158,15 +159,89 @@ struct TagPicker: View {
     }
 }
 
-/// Every scene, with what the writer has done in it.
+/// The breakdown as a .csv file a producer can open in Numbers or Excel.
+struct BreakdownFile: Transferable {
+    var name: String
+    var csv: String
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .commaSeparatedText) { Data($0.csv.utf8) }
+            .suggestedFileName { "\($0.name) breakdown.csv" }
+    }
+}
+
+/// Every scene, with what the writer has done in it and the producer's breakdown.
 struct SceneList: View {
     let rows: [SceneSummary.Row]
+    /// The producer's breakdown, keyed by the heading's line.
+    var breakdown: [SceneBreakdown.Row] = []
+    var scriptTitle = "Script"
     let onGo: (Int) -> Void
     @Environment(\.dismiss) private var dismiss
 
+    private var byLine: [Int: SceneBreakdown.Row] { Dictionary(breakdown.map { ($0.scene.line, $0) }, uniquingKeysWith: { a, _ in a }) }
+
     var body: some View {
         NavigationStack {
-            List(rows) { row in
+            List {
+                if !breakdown.isEmpty { Section { totals } }
+                Section { ForEach(rows) { row in sceneRow(row) } }
+            }
+            .navigationTitle("Scenes")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                if !breakdown.isEmpty {
+                    ToolbarItem(placement: .topBarLeading) {
+                        ShareLink(item: BreakdownFile(name: scriptTitle, csv: SceneBreakdown.csv(breakdown)),
+                                  preview: SharePreview("\(scriptTitle) breakdown")) {
+                            Label("Export Breakdown", systemImage: "square.and.arrow.up")
+                        }
+                        .accessibilityHint("Shares a spreadsheet of every scene's length, setting, time and cast")
+                    }
+                }
+            }
+        }
+    }
+
+    private var totals: some View {
+        let day = breakdown.filter { $0.heading.light == .day }.count
+        let night = breakdown.filter { $0.heading.light == .night }.count
+        let locations = Set(breakdown.map { $0.heading.location.uppercased() }).count
+        return HStack(spacing: 22) {
+            stat(SceneBreakdown.totalLength(breakdown), "pages")
+            stat("\(day)", "day")
+            stat("\(night)", "night")
+            stat("\(locations)", locations == 1 ? "location" : "locations")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.title3.weight(.semibold).monospacedDigit())
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private func breakdownLine(_ b: SceneBreakdown.Row) -> some View {
+        HStack(spacing: 10) {
+            Text(SceneBreakdown.pageLength(b.eighths) + " pg").font(.caption.monospacedDigit().weight(.medium))
+            switch b.heading.light {
+            case .day: Label(b.heading.time, systemImage: "sun.max").font(.caption)
+            case .night: Label(b.heading.time, systemImage: "moon").font(.caption)
+            case .unknown: if !b.heading.time.isEmpty { Text(b.heading.time).font(.caption) }
+            }
+            if !b.cast.isEmpty {
+                Label(b.cast.map { $0.capitalized }.joined(separator: ", "), systemImage: "person.2")
+                    .font(.caption).lineLimit(1)
+            }
+        }
+        .foregroundStyle(.secondary)
+        .padding(.leading, 36)
+    }
+
+    @ViewBuilder private func sceneRow(_ row: SceneSummary.Row) -> some View {
                 Button { onGo(row.scene.page); dismiss() } label: {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .firstTextBaseline) {
@@ -183,17 +258,13 @@ struct SceneList: View {
                             if row.pages > 1 { Text("\(row.pages) pages").font(.caption).foregroundStyle(.secondary) }
                         }
                         .padding(.leading, 36)
+                        if let b = byLine[row.scene.line] { breakdownLine(b) }
                     }
                     .frame(minHeight: 44)
                 }
                 .foregroundStyle(.primary)
                 .accessibilityElement(children: .combine)
                 .accessibilityHint("Goes to page \(row.scene.page)")
-            }
-            .navigationTitle("Scenes")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-        }
     }
 
     @ViewBuilder private func count(_ n: Int, _ symbol: String, _ noun: String) -> some View {
