@@ -62,6 +62,11 @@ The workflow is unverified until the first run with real secrets. Signing is the
       brings it back). Every tool and pen colour sits in a rail beside the page, and a Pencil Pro squeeze opens
       the same palette at the Pencil. An X-ray circle stays on the page, dashed, while Claude reads; the answer
       opens straight away; a circle outside a scene or during another read says why instead of vanishing.
+- [x] Design pass: a new app icon (a script page held by brass brads, with a red pencil loop; drawn by
+      `design/icon/AppIcon.swift`), the library as title-page cards on a desk, a glass tool rail where the tool in hand
+      sits on a filled disc, a page and scene indicator at the foot of the reader, and a Connect Claude screen that
+      opens the Claude Console, pastes the key and checks it at once. Signing in with a Claude.ai account isn't
+      offered: Anthropic doesn't allow third-party apps to use it, so the writer's own API key stays the way in.
 - Scene list, Characters view, and search, using the ScriptCore functions that are already tested.
 - Table read with `AVSpeechSynthesizer`: one voice per character, with the narrator for action.
 

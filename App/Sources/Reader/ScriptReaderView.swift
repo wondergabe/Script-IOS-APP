@@ -31,13 +31,16 @@ struct ScriptReaderView: View {
     @State private var xrayCircle: (page: Int, rect: CGRect)?
     /// Where a Pencil squeeze opened the palette, in the reader's coordinates.
     @State private var paletteAt: CGPoint?
+    /// The page at the top of the screen, for the page indicator.
+    @State private var visiblePage: Int?
     @GestureState private var pinch: CGFloat = 1
 
     private var pages: [ScriptPage] { ScriptPage.split(document.lines) }
 
     var body: some View {
         GeometryReader { geo in
-            let fit = min(1.6, max(0.4, (geo.size.width - 32) / ScriptPage.size.width))
+            // Room on the right for the tool rail, so it never covers the page.
+            let fit = min(1.6, max(0.4, (geo.size.width - 140) / ScriptPage.size.width))
             let scale = fit * ReaderZoom.clamped(zoom * pinch)
             ScrollViewReader { proxy in
                 ScrollView(zoom > 1 ? [.vertical, .horizontal] : .vertical) {
@@ -54,9 +57,11 @@ struct ScriptReaderView: View {
                                 .id(page.number)
                         }
                     }
+                    .scrollTargetLayout()
                     .frame(minWidth: geo.size.width)
-                    .padding(.vertical, 24)
+                    .padding(.vertical, 32)
                 }
+                .scrollPosition(id: $visiblePage, anchor: .top)
                 // Two fingers pinch to zoom; the ink is drawn in page coordinates, so it stays on its words.
                 .simultaneousGesture(
                     MagnifyGesture()
@@ -70,11 +75,11 @@ struct ScriptReaderView: View {
                 }
             }
         }
-        .background(Color(.secondarySystemBackground))
+        .background(Theme.desk.ignoresSafeArea())
         .background(PencilDoubleTapReader(onDoubleTap: { tools = PencilTap.after(tools, preference: $0) },
                                           onSqueeze: { point in withAnimation(.snappy) { paletteAt = point ?? .zero } }))
         // Every tool beside the page, where the Pencil can tap it without reaching for the top of the screen.
-        .overlay(alignment: .trailing) { toolRail.padding(.trailing, 8) }
+        .overlay(alignment: .trailing) { toolRail.padding(.trailing, 12) }
         .overlay { paletteOverlay }
         .navigationTitle(document.title ?? "Script")
         .navigationBarTitleDisplayMode(.inline)
@@ -93,13 +98,22 @@ struct ScriptReaderView: View {
                       onDelete: deleteNote)
         }
         .overlay(alignment: .bottom) {
-            if let xraying {
-                Label("Claude is reading \(xraying)…", systemImage: "sparkle.magnifyingglass")
+            VStack(spacing: 10) {
+                if let xraying {
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small)
+                        Text("Claude is reading \(xraying)…").font(.subheadline.weight(.medium))
+                    }
                     .padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(.regularMaterial, in: Capsule())
-                    .padding(.bottom, 24)
+                    .floatingPanel(Capsule())
+                    .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.updatesFrequently)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                pageIndicator
             }
+            .padding(.bottom, 20)
+            .animation(.snappy, value: xraying)
         }
         .alert("Scene X-ray didn't work", isPresented: Binding(get: { xrayFailure != nil }, set: { if !$0 { xrayFailure = nil } })) {
             Button("OK", role: .cancel) {}
@@ -221,16 +235,19 @@ struct ScriptReaderView: View {
 
     // MARK: tools
 
+    /// The tool in hand sits on a filled accent disc with a white glyph: a shape change, not only a colour change.
     private func toolButton(_ tool: InkTool) -> some View {
         let on = tools.current == tool
-        return Button { tools = tools.choosing(tool); paletteAt = nil } label: {
+        return Button { withAnimation(.snappy(duration: 0.2)) { tools = tools.choosing(tool) }; paletteAt = nil } label: {
             Image(systemName: tool.systemImage)
-                .font(.title3)
+                .font(.system(size: 19, weight: on ? .semibold : .regular))
                 .frame(width: 44, height: 44)
-                .background(on ? Color.accentColor.opacity(0.2) : .clear, in: RoundedRectangle(cornerRadius: 10))
-                .foregroundStyle(on ? Color.accentColor : Color.primary)
+                .background { if on { Circle().fill(Color.accentColor) } }
+                .foregroundStyle(on ? Theme.onAccent : Color.primary)
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .hoverEffect(.highlight)
         .accessibilityLabel(tool.label)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -239,9 +256,11 @@ struct ScriptReaderView: View {
         let on = pen == colour && tools.current == .pen
         return Button { pen = colour; tools = tools.choosing(.pen); paletteAt = nil } label: {
             Circle().fill(Color(colour.uiColor))
-                .frame(width: 22, height: 22)
-                .overlay(Circle().strokeBorder(on ? Color.accentColor : Color.secondary.opacity(0.5), lineWidth: on ? 3 : 1).padding(-4))
+                .frame(width: on ? 24 : 20, height: on ? 24 : 20)
+                .overlay(Circle().strokeBorder(Color.primary.opacity(0.35), lineWidth: 1))
+                .overlay(Circle().strokeBorder(on ? Color.primary : .clear, lineWidth: 2).padding(-5))
                 .frame(width: 44, height: 44)
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(colour.label) pen")
@@ -250,26 +269,30 @@ struct ScriptReaderView: View {
 
     private var undoButtons: some View {
         Group {
-            Button { undoManager?.undo() } label: { Image(systemName: "arrow.uturn.backward").frame(width: 44, height: 44) }
-                .accessibilityLabel("Undo")
-            Button { undoManager?.redo() } label: { Image(systemName: "arrow.uturn.forward").frame(width: 44, height: 44) }
-                .accessibilityLabel("Redo")
+            Button { undoManager?.undo() } label: {
+                Image(systemName: "arrow.uturn.backward").font(.system(size: 17)).frame(width: 44, height: 44).contentShape(Circle())
+            }
+            .accessibilityLabel("Undo")
+            Button { undoManager?.redo() } label: {
+                Image(systemName: "arrow.uturn.forward").font(.system(size: 17)).frame(width: 44, height: 44).contentShape(Circle())
+            }
+            .accessibilityLabel("Redo")
         }
         .buttonStyle(.plain)
     }
 
     /// The rail beside the page: every tool and pen colour, plus undo, one Pencil tap away.
     private var toolRail: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: 4) {
             ForEach(PencilPalette.tools) { toolButton($0) }
-            Divider().frame(width: 32).padding(.vertical, 4)
+            Divider().frame(width: 28).padding(.vertical, 4)
             ForEach(PencilPalette.colours) { colourButton($0) }
-            Divider().frame(width: 32).padding(.vertical, 4)
+            Divider().frame(width: 28).padding(.vertical, 4)
             undoButtons
         }
-        .padding(6)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-        .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+        .padding(.vertical, 10)
+        .padding(.horizontal, 6)
+        .floatingPanel(Capsule())
     }
 
     /// The palette a Pencil Pro squeeze opens at the Pencil. Tap a tool to take it, or anywhere else to close.
@@ -283,15 +306,41 @@ struct ScriptReaderView: View {
                         HStack(spacing: 6) { ForEach(PencilPalette.tools) { toolButton($0) } }
                         HStack(spacing: 6) { ForEach(PencilPalette.colours) { colourButton($0) }; undoButtons }
                     }
-                    .padding(10)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
-                    .shadow(color: .black.opacity(0.2), radius: 10, y: 3)
+                    .padding(12)
+                    .floatingPanel(RoundedRectangle(cornerRadius: 26, style: .continuous))
                     .position(PencilPalette.centre(near: paletteAt == .zero ? nil : paletteAt, in: screen))
                 }
             }
             .accessibilityAddTraits(.isModal)
             .transition(.opacity)
         }
+    }
+
+    /// Where the writer is: page and scene, in a quiet pill at the foot of the screen. Tap it for the scene list.
+    private var pageIndicator: some View {
+        let page = visiblePage ?? pages.first?.number ?? 1
+        let firstLine = pages.first { $0.number == page }?.lineIndices.first ?? 0
+        let scene = ReaderPosition.scene(page: page, firstLine: firstLine, scenes: document.scenes)
+        return Button { showingScenes = true } label: {
+            HStack(spacing: 8) {
+                Text(ReaderPosition.caption(page: page, pageCount: document.pageCount))
+                    .font(.footnote.weight(.semibold).monospacedDigit())
+                if let scene {
+                    Text(scene.title)
+                        .font(.custom(Theme.font, size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .frame(maxWidth: 260)
+                }
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 44)
+            .floatingPanel(Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(ReaderPosition.caption(page: page, pageCount: document.pageCount) + (scene.map { ", \($0.title)" } ?? ""))
+        .accessibilityHint("Shows every scene")
     }
 
     /// Buttons about the view, which stay in the toolbar.
@@ -365,7 +414,9 @@ struct PageView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Rectangle().fill(Color(.systemBackground)).shadow(color: .black.opacity(0.15), radius: 4, y: 1)
+            Rectangle().fill(Theme.paper)
+                .shadow(color: Theme.pageShadow, radius: 1, y: 0)
+                .shadow(color: Theme.pageShadow, radius: 14, y: 6)
             Text("\(page.number).")
                 .font(.custom("Courier", size: 12))
                 .foregroundStyle(.secondary)

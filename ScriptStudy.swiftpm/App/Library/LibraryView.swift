@@ -1,55 +1,62 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Start screen: open a draft from Files.
+/// Start screen: the scripts the writer has open, as title pages on a desk.
 struct LibraryView: View {
     @State private var opened: [OpenedScript] = []
     @State private var importing = false
-    @State private var showingSettings = false
+    @State private var showingClaude = false
+    @State private var claude = ClaudeConnection.notConnected
     @State private var failure: String?
     @State private var opening: String?
 
+    private let columns = [GridItem(.adaptive(minimum: 190, maximum: 240), spacing: 28, alignment: .top)]
+
     var body: some View {
         NavigationStack {
-            List {
+            ScrollView {
                 if opened.isEmpty {
-                    ContentUnavailableView {
-                        Label("No scripts open", systemImage: "doc.text")
-                    } description: {
-                        Text("Open a PDF, Fountain, Final Draft or plain-text script from Files.")
-                    } actions: {
-                        Button("Open a Script") { importing = true }.buttonStyle(.borderedProminent)
-                    }
-                }
-                ForEach(opened) { script in
-                    NavigationLink(value: script) {
-                        VStack(alignment: .leading) {
-                            Text(script.document.title ?? script.fileName).font(.headline)
-                            Text("\(script.document.pageCount) pages · \(script.document.scenes.count) scenes")
-                                .font(.subheadline).foregroundStyle(.secondary)
+                    LibraryWelcome(claude: claude, onOpen: { importing = true }, onConnect: { showingClaude = true })
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 80)
+                } else {
+                    LazyVGrid(columns: columns, spacing: 36) {
+                        ForEach(opened) { script in
+                            NavigationLink(value: script) { ScriptCard(script: script) }
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button("Close Script", systemImage: "xmark.circle", role: .destructive) {
+                                        withAnimation { opened.removeAll { $0.id == script.id } }
+                                    }
+                                }
                         }
                     }
+                    .padding(.horizontal, 32)
+                    .padding(.vertical, 24)
                 }
             }
+            .background(Theme.desk.ignoresSafeArea())
             .overlay {
                 if let opening {
                     ProgressView("Opening \(opening)…")
                         .padding(24)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                        .floatingPanel(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
             }
             .navigationTitle("Scripty")
             .navigationDestination(for: OpenedScript.self) { ScriptReaderView(document: $0.document) }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    ClaudeStatusButton(claude: claude) { showingClaude = true }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button { importing = true } label: { Label("Open a Script", systemImage: "plus") }
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { showingSettings = true } label: { Label("Settings", systemImage: "gearshape") }
+                        .frame(minWidth: 44, minHeight: 44)
                 }
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: Self.readableTypes) { open($0) }
-            .sheet(isPresented: $showingSettings) { SettingsView() }
+            .sheet(isPresented: $showingClaude, onDismiss: { claude = .current() }) { ConnectClaudeView() }
+            .onAppear { claude = .current() }
             .alert("Couldn't open that script", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(failure ?? "") }
@@ -80,7 +87,8 @@ struct LibraryView: View {
             }.value
             opening = nil
             switch result {
-            case .success(let document): opened.insert(OpenedScript(fileName: fileName, document: document), at: 0)
+            case .success(let document):
+                withAnimation(.snappy) { opened.insert(OpenedScript(fileName: fileName, document: document), at: 0) }
             case .failure(let error): failure = error.localizedDescription
             }
         }
