@@ -18,7 +18,7 @@ let package = Package(
             targets: ["AppModule"],
             bundleIdentifier: "com.wondergabe.scriptstudy",
             displayVersion: "0.1.0",
-            bundleVersion: "1",
+            bundleVersion: "3",
             appIcon: .asset("AppIcon"),
             accentColor: .asset("AccentColor"),
             supportedDeviceFamilies: [
