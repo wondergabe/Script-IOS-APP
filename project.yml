@@ -15,7 +15,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "4"
+    CURRENT_PROJECT_VERSION: "5"
     # Simulator builds sign ad hoc, which the Keychain tests need. Device and TestFlight builds pass
     # CODE_SIGN_STYLE=Automatic and DEVELOPMENT_TEAM on the command line (see .github/workflows/testflight.yml).
     CODE_SIGN_STYLE: Manual
