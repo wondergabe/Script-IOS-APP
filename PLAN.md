@@ -58,6 +58,10 @@ The workflow is unverified until the first run with real secrets. Signing is the
       as a note. Notes take technique tags (suggested ones plus the writer's own), stored as `tags` like the web app.
 - [x] Scene list: every scene with its page, length, and counts of Pencil marks, highlights, notes and X-rays.
 - [x] Pinch to zoom pages (fit to 4×); ink is in page coordinates so it stays on its words. A button returns to fit.
+- [x] After the first iPad test: the eraser lifts highlights it passes over (never a note with writing; undo
+      brings it back). Every tool and pen colour sits in a rail beside the page, and a Pencil Pro squeeze opens
+      the same palette at the Pencil. An X-ray circle stays on the page, dashed, while Claude reads; the answer
+      opens straight away; a circle outside a scene or during another read says why instead of vanishing.
 - Scene list, Characters view, and search, using the ScriptCore functions that are already tested.
 - Table read with `AVSpeechSynthesizer`: one voice per character, with the narrator for action.
 

@@ -27,6 +27,10 @@ struct ScriptReaderView: View {
     @State private var xrayFailure: String?
     @State private var showingScenes = false
     @State private var zoom: CGFloat = 1
+    /// The circle Claude is reading, kept on its page until the answer arrives.
+    @State private var xrayCircle: (page: Int, rect: CGRect)?
+    /// Where a Pencil squeeze opened the palette, in the reader's coordinates.
+    @State private var paletteAt: CGPoint?
     @GestureState private var pinch: CGFloat = 1
 
     private var pages: [ScriptPage] { ScriptPage.split(document.lines) }
@@ -40,8 +44,11 @@ struct ScriptReaderView: View {
                     LazyVStack(spacing: 24) {
                         ForEach(pages) { page in
                             PageView(page: page, drawing: binding(for: page.number), tool: tools.current, pen: pen, fingerDraws: fingerDraws,
-                                     notes: notesByLine, onTapLine: tapLine, onCircleLines: xray,
-                                     onHighlight: { highlight($0, on: page) })
+                                     notes: notesByLine, onTapLine: tapLine,
+                                     onCircle: { xray($0, on: page) },
+                                     onHighlight: { highlight($0, on: page) },
+                                     onErase: { erase(at: $0, on: page) },
+                                     pendingCircle: xrayCircle?.page == page.number ? xrayCircle?.rect : nil)
                                 .scaleEffect(scale, anchor: .topLeading)
                                 .frame(width: ScriptPage.size.width * scale, height: ScriptPage.size.height * scale, alignment: .topLeading)
                                 .id(page.number)
@@ -64,10 +71,14 @@ struct ScriptReaderView: View {
             }
         }
         .background(Color(.secondarySystemBackground))
-        .background(PencilDoubleTapReader { tools = PencilTap.after(tools, preference: $0) })
+        .background(PencilDoubleTapReader(onDoubleTap: { tools = PencilTap.after(tools, preference: $0) },
+                                          onSqueeze: { point in withAnimation(.snappy) { paletteAt = point ?? .zero } }))
+        // Every tool beside the page, where the Pencil can tap it without reaching for the top of the screen.
+        .overlay(alignment: .trailing) { toolRail.padding(.trailing, 8) }
+        .overlay { paletteOverlay }
         .navigationTitle(document.title ?? "Script")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItemGroup(placement: .primaryAction) { toolPicker } }
+        .toolbar { ToolbarItemGroup(placement: .primaryAction) { viewButtons } }
         .task { loadInk(); notes = noteStore.load(script: inkKey) }
         .sheet(isPresented: $showingScenes) {
             SceneList(rows: SceneSummary.rows(for: document, notes: notes, inkBounds: ink.mapValues { $0.strokes.map(\.renderBounds) }),
@@ -129,21 +140,44 @@ struct ScriptReaderView: View {
         editing = EditingNote(note: note, isNew: true)
     }
 
-    /// Circled lines: ask Claude about their scene and write the answer beside its heading.
-    private func xray(_ lines: [Int]) {
-        guard xraying == nil, let scene = SceneXRay.scene(around: lines, in: document) else { return }
+    /// A circle with the X-ray tool: keep it on the page, ask Claude about its scene, and open the answer.
+    /// Anything that stops it is said out loud, so a circle never just vanishes.
+    private func xray(_ rect: CGRect, on page: ScriptPage) {
+        let lines = page.lineIndices(fromY: rect.minY, toY: rect.maxY)
+        let scene = SceneXRay.scene(around: lines, in: document)
+        if let problem = XRayFeedback.problem(circledLines: lines, scene: scene, busyWith: xraying) {
+            xrayFailure = problem
+            return
+        }
+        guard let scene else { return }
         xraying = scene.title
+        xrayCircle = (page.number, rect)
         Task {
-            defer { xraying = nil }
+            defer { xraying = nil; xrayCircle = nil }
             do {
                 let answer = try await SceneXRay.ask(scene, in: document)
                 if let note = SceneXRay.note(answer: answer, for: scene, in: document, script: inkKey, existing: notesByLine[scene.heading]) {
                     saveNote(note)
+                    // Show the answer now; it also stays in the margin beside the scene heading.
+                    editing = EditingNote(note: note, isNew: false)
                 }
             } catch {
                 xrayFailure = error.localizedDescription
             }
         }
+    }
+
+    /// The eraser passing over a highlight lifts it, with undo. Notes with writing are left alone.
+    private func erase(at point: CGPoint, on page: ScriptPage) {
+        let ids = Set(HighlightErase.erased(at: point, on: page, notes: notes))
+        guard !ids.isEmpty else { return }
+        let removed = notes.filter { ids.contains($0.id) }
+        notes.removeAll { ids.contains($0.id) }
+        persistNotes()
+        undoManager?.registerUndo(withTarget: UndoBox.shared) { _ in
+            for note in removed { saveNote(note) }
+        }
+        undoManager?.setActionName("Erase highlight")
     }
 
     private func saveNote(_ note: ScriptNote) {
@@ -185,33 +219,84 @@ struct ScriptReaderView: View {
         do { try inkStore.save(ink, script: inkKey) } catch { saveFailed = true }
     }
 
-    private var toolPicker: some View {
-        HStack(spacing: 4) {
-            ForEach(InkTool.allCases) { tool in
-                Button { tools = tools.choosing(tool) } label: {
-                    Image(systemName: tool.systemImage).frame(minWidth: 44, minHeight: 44)
-                }
-                .foregroundStyle(tools.current == tool ? Color.accentColor : Color.secondary)
-                .background(tools.current == tool ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 8))
-                .accessibilityLabel(tool.label)
-                .accessibilityAddTraits(tools.current == tool ? .isSelected : [])
-            }
-            Menu {
-                Picker("Pen colour", selection: $pen) {
-                    ForEach(PenColor.allCases) { Label($0.label, systemImage: "circle.fill").tag($0) }
-                }
-            } label: {
-                Image(systemName: "circle.fill")
-                    .foregroundStyle(Color(pen.uiColor))
-                    .overlay(Circle().strokeBorder(.secondary, lineWidth: 1))
-                    .frame(minWidth: 44, minHeight: 44)
-            }
-            .accessibilityLabel("Pen colour")
-            .accessibilityValue(pen.label)
-            Button { undoManager?.undo() } label: { Image(systemName: "arrow.uturn.backward").frame(minWidth: 44, minHeight: 44) }
+    // MARK: tools
+
+    private func toolButton(_ tool: InkTool) -> some View {
+        let on = tools.current == tool
+        return Button { tools = tools.choosing(tool); paletteAt = nil } label: {
+            Image(systemName: tool.systemImage)
+                .font(.title3)
+                .frame(width: 44, height: 44)
+                .background(on ? Color.accentColor.opacity(0.2) : .clear, in: RoundedRectangle(cornerRadius: 10))
+                .foregroundStyle(on ? Color.accentColor : Color.primary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tool.label)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func colourButton(_ colour: PenColor) -> some View {
+        let on = pen == colour && tools.current == .pen
+        return Button { pen = colour; tools = tools.choosing(.pen); paletteAt = nil } label: {
+            Circle().fill(Color(colour.uiColor))
+                .frame(width: 22, height: 22)
+                .overlay(Circle().strokeBorder(on ? Color.accentColor : Color.secondary.opacity(0.5), lineWidth: on ? 3 : 1).padding(-4))
+                .frame(width: 44, height: 44)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(colour.label) pen")
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private var undoButtons: some View {
+        Group {
+            Button { undoManager?.undo() } label: { Image(systemName: "arrow.uturn.backward").frame(width: 44, height: 44) }
                 .accessibilityLabel("Undo")
-            Button { undoManager?.redo() } label: { Image(systemName: "arrow.uturn.forward").frame(minWidth: 44, minHeight: 44) }
+            Button { undoManager?.redo() } label: { Image(systemName: "arrow.uturn.forward").frame(width: 44, height: 44) }
                 .accessibilityLabel("Redo")
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// The rail beside the page: every tool and pen colour, plus undo, one Pencil tap away.
+    private var toolRail: some View {
+        VStack(spacing: 2) {
+            ForEach(PencilPalette.tools) { toolButton($0) }
+            Divider().frame(width: 32).padding(.vertical, 4)
+            ForEach(PencilPalette.colours) { colourButton($0) }
+            Divider().frame(width: 32).padding(.vertical, 4)
+            undoButtons
+        }
+        .padding(6)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+    }
+
+    /// The palette a Pencil Pro squeeze opens at the Pencil. Tap a tool to take it, or anywhere else to close.
+    @ViewBuilder private var paletteOverlay: some View {
+        if let paletteAt {
+            GeometryReader { geo in
+                let screen = CGRect(origin: .zero, size: geo.size)
+                ZStack {
+                    Color.black.opacity(0.001).onTapGesture { self.paletteAt = nil }
+                    VStack(spacing: 6) {
+                        HStack(spacing: 6) { ForEach(PencilPalette.tools) { toolButton($0) } }
+                        HStack(spacing: 6) { ForEach(PencilPalette.colours) { colourButton($0) }; undoButtons }
+                    }
+                    .padding(10)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+                    .shadow(color: .black.opacity(0.2), radius: 10, y: 3)
+                    .position(PencilPalette.centre(near: paletteAt == .zero ? nil : paletteAt, in: screen))
+                }
+            }
+            .accessibilityAddTraits(.isModal)
+            .transition(.opacity)
+        }
+    }
+
+    /// Buttons about the view, which stay in the toolbar.
+    private var viewButtons: some View {
+        HStack(spacing: 4) {
             Toggle(isOn: $fingerDraws) { Image(systemName: "hand.draw").frame(minWidth: 44, minHeight: 44) }
                 .toggleStyle(.button)
                 .accessibilityLabel("Draw with finger")
@@ -272,8 +357,11 @@ struct PageView: View {
     let fingerDraws: Bool
     let notes: [Int: ScriptNote]
     let onTapLine: (Int) -> Void
-    var onCircleLines: ([Int]) -> Void = { _ in }
+    var onCircle: (CGRect) -> Void = { _ in }
     var onHighlight: (CGRect) -> Void = { _ in }
+    var onErase: (CGPoint) -> Void = { _ in }
+    /// A circle Claude is reading right now, drawn until the answer comes.
+    var pendingCircle: CGRect? = nil
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -317,9 +405,18 @@ struct PageView: View {
             .offset(x: ScriptPage.margin.x, y: ScriptPage.margin.y)
             InkCanvas(drawing: $drawing, tool: tool, pen: pen, fingerDraws: fingerDraws,
                       onFingerHold: { point in if let line = page.lineIndex(atY: point.y) { onTapLine(line) } },
-                      onCircle: { rect in onCircleLines(page.lineIndices(fromY: rect.minY, toY: rect.maxY)) },
-                      onSwipe: onHighlight)
+                      onCircle: onCircle,
+                      onSwipe: onHighlight,
+                      onErase: onErase)
                 .accessibilityHidden(true)
+            if let pendingCircle {
+                Ellipse()
+                    .stroke(Color.blue, style: StrokeStyle(lineWidth: 3, dash: [8, 5]))
+                    .frame(width: pendingCircle.width, height: pendingCircle.height)
+                    .offset(x: pendingCircle.minX, y: pendingCircle.minY)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             marginNotes
         }
         .frame(width: ScriptPage.size.width, height: ScriptPage.size.height)
@@ -410,4 +507,9 @@ struct EditingNote: Identifiable {
     var note: ScriptNote
     var isNew: Bool
     var id: String { note.id }
+}
+
+/// A target for undo registrations that close over view state.
+final class UndoBox {
+    static let shared = UndoBox()
 }

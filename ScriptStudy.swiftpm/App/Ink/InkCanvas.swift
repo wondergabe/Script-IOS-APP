@@ -14,6 +14,8 @@ struct InkCanvas: UIViewRepresentable {
     var onCircle: ((CGRect) -> Void)? = nil
     /// With the highlighter, a finished swipe is likewise taken off the page and reported, to be snapped to words.
     var onSwipe: ((CGRect) -> Void)? = nil
+    /// With the eraser, each point it passes over (page coordinates), so highlights under it can be removed too.
+    var onErase: ((CGPoint) -> Void)? = nil
 
     func makeUIView(context: Context) -> PKCanvasView {
         let canvas = PKCanvasView()
@@ -28,6 +30,13 @@ struct InkCanvas: UIViewRepresentable {
         hold.delegate = context.coordinator
         canvas.addGestureRecognizer(hold)
         context.coordinator.hold = hold
+        // PencilKit's eraser only sees ink; this watches the same touches so it can also lift highlights.
+        let erase = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.erasing(_:)))
+        erase.cancelsTouchesInView = false
+        erase.delaysTouchesBegan = false
+        erase.delegate = context.coordinator
+        canvas.addGestureRecognizer(erase)
+        context.coordinator.erase = erase
         apply(to: canvas)
         return canvas
     }
@@ -37,6 +46,10 @@ struct InkCanvas: UIViewRepresentable {
         // Saved ink can arrive after the page is on screen; show it rather than drawing over it.
         if canvas.drawing != drawing { canvas.drawing = drawing }
         context.coordinator.hold?.isEnabled = !fingerDraws && onFingerHold != nil
+        context.coordinator.erase?.isEnabled = tool == .eraser && onErase != nil
+        context.coordinator.erase?.allowedTouchTypes = fingerDraws
+            ? [NSNumber(value: UITouch.TouchType.pencil.rawValue), NSNumber(value: UITouch.TouchType.direct.rawValue)]
+            : [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
         apply(to: canvas)
     }
 
@@ -59,11 +72,17 @@ struct InkCanvas: UIViewRepresentable {
     final class Coordinator: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDelegate {
         var parent: InkCanvas
         weak var hold: UILongPressGestureRecognizer?
+        weak var erase: UIPanGestureRecognizer?
         init(parent: InkCanvas) { self.parent = parent }
 
         @objc func held(_ gesture: UILongPressGestureRecognizer) {
             guard gesture.state == .began, let view = gesture.view else { return }
             parent.onFingerHold?(gesture.location(in: view))
+        }
+
+        @objc func erasing(_ gesture: UIPanGestureRecognizer) {
+            guard gesture.state == .began || gesture.state == .changed, let view = gesture.view else { return }
+            parent.onErase?(gesture.location(in: view))
         }
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }

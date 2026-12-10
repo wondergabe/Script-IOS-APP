@@ -15,11 +15,15 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    CURRENT_PROJECT_VERSION: "3"
     # Simulator builds sign ad hoc, which the Keychain tests need. Device and TestFlight builds pass
     # CODE_SIGN_STYLE=Automatic and DEVELOPMENT_TEAM on the command line (see .github/workflows/testflight.yml).
     CODE_SIGN_STYLE: Manual
     "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+    # Device builds and archives sign automatically with Gabe's team, so Product › Archive works in Xcode.
+    "CODE_SIGN_STYLE[sdk=iphoneos*]": Automatic
+    "CODE_SIGN_IDENTITY[sdk=iphoneos*]": Apple Development
+    DEVELOPMENT_TEAM: QGPQ468D32
 
 targets:
   ScriptStudy:
