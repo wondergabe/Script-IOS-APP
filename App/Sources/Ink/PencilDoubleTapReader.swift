@@ -5,6 +5,8 @@ import UIKit
 /// Install exactly one per screen: every installed interaction can hear the same tap.
 struct PencilDoubleTapReader: UIViewRepresentable {
     var onDoubleTap: (PencilTapPreference) -> Void
+    /// A Pencil Pro squeeze, with where the Pencil is hovering in this view's coordinates, if known.
+    var onSqueeze: (CGPoint?) -> Void = { _ in }
 
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
@@ -16,12 +18,14 @@ struct PencilDoubleTapReader: UIViewRepresentable {
 
     func updateUIView(_ view: UIView, context: Context) {
         context.coordinator.onDoubleTap = onDoubleTap
+        context.coordinator.onSqueeze = onSqueeze
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(onDoubleTap: onDoubleTap) }
 
     final class Coordinator: NSObject, UIPencilInteractionDelegate {
         var onDoubleTap: (PencilTapPreference) -> Void
+        var onSqueeze: (CGPoint?) -> Void = { _ in }
         init(onDoubleTap: @escaping (PencilTapPreference) -> Void) { self.onDoubleTap = onDoubleTap }
 
         static var preference: PencilTapPreference {
@@ -37,6 +41,12 @@ struct PencilDoubleTapReader: UIViewRepresentable {
         @available(iOS 17.5, *)
         func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
             onDoubleTap(Self.preference)
+        }
+
+        @available(iOS 17.5, *)
+        func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
+            guard squeeze.phase == .ended else { return }
+            onSqueeze(squeeze.hoverPose?.location)
         }
 
         // iOS 17.0–17.4. Stands down on 17.5+ so one tap can never toggle twice.
