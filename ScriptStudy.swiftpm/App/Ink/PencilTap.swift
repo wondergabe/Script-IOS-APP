@@ -1,7 +1,7 @@
 import Foundation
 
 enum InkTool: String, CaseIterable, Identifiable, Sendable {
-    case pen, highlighter, eraser
+    case pen, highlighter, eraser, xray
     var id: String { rawValue }
 
     var label: String {
@@ -9,6 +9,7 @@ enum InkTool: String, CaseIterable, Identifiable, Sendable {
         case .pen: "Pen"
         case .highlighter: "Highlighter"
         case .eraser: "Eraser"
+        case .xray: "Scene X-ray"
         }
     }
 
@@ -17,8 +18,16 @@ enum InkTool: String, CaseIterable, Identifiable, Sendable {
         case .pen: "pencil.tip"
         case .highlighter: "highlighter"
         case .eraser: "eraser"
+        case .xray: "sparkle.magnifyingglass"
         }
     }
+}
+
+/// The pen's ink colour. Black, red and blue, as on paper notes and in the web app.
+enum PenColor: String, CaseIterable, Identifiable, Sendable {
+    case black, red, blue
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
 }
 
 /// The tool in hand and the one before it, so a double-tap can come back.

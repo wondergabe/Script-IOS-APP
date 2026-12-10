@@ -41,9 +41,23 @@ The workflow is unverified until the first run with real secrets. Signing is the
 
 ## Phase 1: reach parity for reading (next)
 
-- PDF scripts: port `SCRIPT.build` (positioned text → lines) onto PDFKit's text positions. This is the most-used
-  input and the biggest gap today.
-- Ink and notes persist per script (file per script in Application Support, keyed like the web app's `fp`).
+- [x] PDF scripts: `SCRIPT.build` ported to `ScriptCore.build` (golden test from the web app's own output), fed one
+      item per word from PDFKit (`PDFText`). Opened from Files like every other format; scans get a clear message.
+- [x] Ink persists per script: one file per script in Application Support/Ink, keyed by a hash of the script's text
+      (`InkStore`). Split from the web app: its key is `fp`, and the two aren't matched yet; Phase 3's import has to map them.
+- [x] Notes persist per script the same way (`NoteStore`). In the reader, turn on Highlight and note, tap a line, pick a
+      colour and write. Notes use the web app's annotation fields (`ann`, `s`/`e` as `{l,o}`, `quote`, `note`, `color`).
+      Split from the web app: a note covers one whole line, not any text selection.
+- [x] Writing on the page: the Pencil always writes (black, red or blue pen, highlighter, eraser, undo and redo). Hold a
+      finger on a line to highlight it and type a note; the note is written in the left margin beside the line, and
+      notes there never overlap. There is no separate note mode to switch into.
+- [x] Scene X-ray: pick the X-ray tool and circle any part of a scene with the Pencil. Claude (with the writer's own
+      key) answers Wants / Obstacle / Change, written as a note beside the scene heading. The writer's own words in that
+      note stay first; a newer X-ray replaces the older one.
+- [x] Snapping highlighter: a rough highlighter swipe becomes a clean highlight of whole words (across lines too), saved
+      as a note. Notes take technique tags (suggested ones plus the writer's own), stored as `tags` like the web app.
+- [x] Scene list: every scene with its page, length, and counts of Pencil marks, highlights, notes and X-rays.
+- [x] Pinch to zoom pages (fit to 4×); ink is in page coordinates so it stays on its words. A button returns to fit.
 - Scene list, Characters view, and search, using the ScriptCore functions that are already tested.
 - Table read with `AVSpeechSynthesizer`: one voice per character, with the narrator for action.
 
@@ -60,8 +74,15 @@ The workflow is unverified until the first run with real secrets. Signing is the
 
 ## Not yet (known gaps)
 
-- Ink is kept in memory only; it's lost when the reader closes. Phase 1 fixes this.
-- PDFs show a clear "not yet" message.
-- Not checked on a device yet: Pencil-only drawing with finger scrolling inside the scaled pages, and double-tap with
+- Ink is keyed by the script's text, so ink made on one draft doesn't follow to an edited draft. The old file stays on
+  disk; carrying ink across drafts belongs with the writing editor.
+- Scanned PDFs (images, no text) can't be read; that needs OCR (Vision) and isn't planned yet.
+- PDFs can be opened only from inside the app (Files picker), not with Files › Share › Open in Script Study.
+- Not checked on a device yet: ink saving and reloading on a real iPad, Pencil-only drawing with finger scrolling inside the scaled pages, and double-tap with
   a real Pencil. Both are in the first TestFlight checklist.
-- Claude features beyond "Test the key" aren't wired into screens yet.
+- Not seen on screen yet (light or dark): margin notes, the pen colour menu, finger-hold to add a note. Undo and redo use
+  the window's undo manager, which PencilKit is expected to share; unverified until it runs.
+- Zoom hasn't been seen on screen: ink may look soft at high zoom (PencilKit renders at screen scale before the
+  zoom), and the view doesn't yet keep the pinch point still while zooming.
+- Scene X-ray hasn't made a real call to Claude yet (tests cover the prompt and the note, not the network). Other
+  Claude features (scene notes while writing, Ask) aren't wired into screens yet.
