@@ -23,7 +23,7 @@ struct NoteEditor: View {
         NavigationStack {
             Form {
                 Section("Line") {
-                    Text(note.quote).font(.custom("Courier", size: 15))
+                    Text(note.quote).font(ScriptFont.font(size: 15))
                     Text("Page \(note.page)").font(.subheadline).foregroundStyle(.secondary)
                 }
                 Section("Highlight") {
@@ -92,7 +92,7 @@ struct NotesList: View {
                             RoundedRectangle(cornerRadius: 2).fill(note.color.swatch).frame(width: 6)
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(note.quote).font(.custom("Courier", size: 15)).lineLimit(3)
+                                Text(note.quote).font(ScriptFont.font(size: 15)).lineLimit(3)
                                 if !note.text.isEmpty { Text(note.text).font(.body).lineLimit(4) }
                                 Text("Page \(note.page) · \(note.color.label)").font(.caption).foregroundStyle(.secondary)
                             }
@@ -136,7 +136,7 @@ struct TagPicker: View {
                             .font(.subheadline)
                             .padding(.horizontal, 12)
                             .frame(minHeight: 44)
-                            .background(on ? Color.accentColor.opacity(0.2) : Color(.tertiarySystemFill), in: Capsule())
+                            .background(on ? Theme.accent.opacity(0.2) : Color(.tertiarySystemFill), in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(tag)
@@ -171,7 +171,7 @@ struct SceneList: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(row.scene.number == 0 ? "—" : "\(row.scene.number)").font(.headline.monospacedDigit()).frame(minWidth: 28, alignment: .leading)
-                            Text(row.scene.title).font(.custom("Courier", size: 15).bold()).lineLimit(2)
+                            Text(row.scene.title).font(ScriptFont.font(size: 15, bold: true)).lineLimit(2)
                             Spacer()
                             Text("p. \(row.scene.page)").font(.caption).foregroundStyle(.secondary)
                         }
